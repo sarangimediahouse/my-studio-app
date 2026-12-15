@@ -4,6 +4,7 @@ from datetime import date
 import uuid
 import time
 import json
+import re
 import urllib.parse
 import nepali_datetime
 import plotly.express as px
@@ -106,6 +107,44 @@ st.markdown("""
         margin: 10px 0 14px 0;
         color: #F3F4F6;
         font-size: 0.9rem;
+    }
+
+    /* Portfolio Showcase Cards */
+    .portfolio-card {
+        background: linear-gradient(145deg, #131722 0%, #0E1118 100%);
+        border: 1px solid rgba(212, 175, 55, 0.28);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+    }
+
+    .portfolio-cat-pill {
+        display: inline-block;
+        background: rgba(212, 175, 55, 0.16);
+        color: #E5C158;
+        border: 1px solid rgba(212, 175, 55, 0.4);
+        font-size: 0.7rem;
+        font-weight: 600;
+        padding: 2px 9px;
+        border-radius: 999px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        margin-bottom: 6px;
+    }
+
+    .portfolio-title {
+        font-family: 'Playfair Display', Georgia, serif;
+        color: #F9FAFB;
+        font-size: 1.05rem;
+        font-weight: 700;
+        margin: 2px 0 4px 0;
+    }
+
+    .portfolio-caption {
+        color: #9CA3AF;
+        font-size: 0.8rem;
+        margin: 0;
     }
 
     /* Sahit Calendar Grid Cards */
@@ -387,8 +426,20 @@ BOOKING_DELIV_CATALOG = [
     ("All Edited Photos (Soft Copy)", True, 1, "Deliv Edited"),
 ]
 
-# Clean empty default so only your verified Panchanga Sahit dates appear
 DEFAULT_SAHIT_RECORDS = []
+
+def _normalize_media_url(raw_url, media_type="Photo"):
+    """Converts Google Drive share links into direct embed/stream URLs while preserving YouTube/Vimeo/direct URLs."""
+    url = str(raw_url or "").strip()
+    if not url:
+        return ""
+    drive_match = re.search(r"drive\.google\.com/(?:file/d/|open\?id=|uc\?id=)([a-zA-Z0-9_-]+)", url)
+    if drive_match:
+        file_id = drive_match.group(1)
+        if media_type == "Photo":
+            return f"https://lh3.googleusercontent.com/d/{file_id}=w1600"
+        return f"https://drive.google.com/uc?export=download&id={file_id}"
+    return url
 
 def load_sheet_safe(worksheet_name, columns):
     try:
@@ -409,6 +460,8 @@ settings_df, ok_settings = load_sheet_safe("Settings", SETTINGS_COLS)
 
 company_cfg = DEFAULT_SETTINGS.copy()
 custom_sahit_records = []
+portfolio_items = []
+
 if not settings_df.empty:
     for _, r in settings_df.iterrows():
         k = str(r.get('Key', '')).strip()
@@ -420,6 +473,13 @@ if not settings_df.empty:
                 loaded_list = json.loads(v)
                 if isinstance(loaded_list, list):
                     custom_sahit_records = loaded_list
+            except Exception:
+                pass
+        elif k == 'PortfolioJSON' and v and v.lower() != 'nan':
+            try:
+                loaded_port = json.loads(v)
+                if isinstance(loaded_port, list):
+                    portfolio_items = loaded_port
             except Exception:
                 pass
 
@@ -439,16 +499,19 @@ sahit_by_bs = {}
 for rec in all_sahit_records:
     sahit_by_bs.setdefault(rec["bs_date"], []).append(rec)
 
-def save_sahit_records_to_settings(updated_records):
-    clean_s = settings_df[SETTINGS_COLS].copy() if not settings_df.empty else pd.DataFrame(columns=SETTINGS_COLS)
-    if 'SahitCustomJSON' in clean_s['Key'].values:
-        clean_s.loc[clean_s['Key'] == 'SahitCustomJSON', 'Value'] = json.dumps(updated_records)
-    else:
-        clean_s = pd.concat([
-            clean_s,
-            pd.DataFrame([{'Key': 'SahitCustomJSON', 'Value': json.dumps(updated_records)}])
-        ], ignore_index=True)
-    conn.update(worksheet="Settings", data=clean_s)
+def save_settings_state(sahit_list=None, port_list=None):
+    s_list = custom_sahit_records if sahit_list is None else sahit_list
+    p_list = portfolio_items if port_list is None else port_list
+    rows_to_save = [
+        {'Key': k, 'Value': v} for k, v in company_cfg.items()
+    ]
+    rows_to_save.append({'Key': 'SahitCustomJSON', 'Value': json.dumps(s_list)})
+    rows_to_save.append({'Key': 'PortfolioJSON', 'Value': json.dumps(p_list)})
+    new_settings = pd.DataFrame(rows_to_save)
+    try:
+        conn.update(worksheet="Settings", data=new_settings)
+    except Exception:
+        conn.create(worksheet="Settings", data=new_settings)
     st.cache_data.clear()
 
 if not bookings_df.empty:
@@ -604,6 +667,7 @@ st.markdown(f"""
 
 NAV_CONFIG = [
     ("dashboard", ":material/dashboard:  Command Dashboard"),
+    ("portfolio", ":material/photo_library:  Portfolio Gallery"),
     ("sahit", ":material/calendar_month:  Sahit Calendar"),
     ("clients", ":material/person_search:  Client Hub"),
     ("new_booking", ":material/add_circle:  New Booking"),
@@ -734,6 +798,137 @@ if active_module == "dashboard":
             st.plotly_chart(fig2, use_container_width=True)
 
 # ==========================================
+# MODULE 1A: CLIENT PORTFOLIO GALLERY (PHOTO & VIDEO SHOWCASE)
+# ==========================================
+elif active_module == "portfolio":
+    st.subheader("Studio Portfolio Gallery (Photo & Video Showcase)")
+    st.caption("Present curated wedding films, teasers, and photo collections to clients during consultations or copy links to share via WhatsApp.")
+
+    # Add / Manage Portfolio Items Panel
+    with st.expander("Add Photo or Video to Portfolio", expanded=(len(portfolio_items) == 0), icon=":material/add_photo_alternate:"):
+        st.caption("Paste a **YouTube** link, **Vimeo** link, direct **Image/MP4** URL, or a **Google Drive** share link (set Drive access to *Anyone with the link*).")
+        with st.form("add_portfolio_form", clear_on_submit=True):
+            p1, p2, p3 = st.columns([1.8, 1, 1.2])
+            p_title = p1.text_input("Project / Couple Title *", placeholder="e.g. Aarav & Sita — Gokarna Royal Wedding")
+            p_media_type = p2.selectbox("Media Type", ["Photo", "Video"])
+            p_category = p3.selectbox("Category", ["Wedding", "Pre-Wedding", "Commercial", "Event", "Portrait", "Music Video"])
+
+            p_url = st.text_input("Photo or Video Link (YouTube, Google Drive, or Direct URL) *", placeholder="https://youtu.be/... or https://drive.google.com/file/d/...")
+            p_caption = st.text_input("Short Description / Gear / Venue Note (Optional)", placeholder="e.g. Shot on Sony A7IV • 4K Cinematic Highlight & Full Coverage")
+
+            if st.form_submit_button("Add to Client Portfolio", icon=":material/save:", type="primary", use_container_width=True):
+                if not p_title.strip() or not p_url.strip():
+                    st.error("Please enter both a Title and a Photo/Video Link.", icon=":material/error:")
+                else:
+                    new_entry = {
+                        "id": str(uuid.uuid4())[:8].upper(),
+                        "title": p_title.strip(),
+                        "media_type": p_media_type,
+                        "category": p_category,
+                        "url": p_url.strip(),
+                        "caption": p_caption.strip()
+                    }
+                    updated_portfolio = [new_entry] + list(portfolio_items)
+                    save_settings_state(port_list=updated_portfolio)
+                    st.success(f"Added **{p_title.strip()}** to your Portfolio Gallery!", icon=":material/check_circle:")
+                    st.rerun()
+
+    if not portfolio_items:
+        st.info("Your Portfolio Gallery is empty. Add your best YouTube wedding teasers, Google Drive photo links, or commercial films above to showcase them to clients.", icon=":material/photo_library:")
+    else:
+        # Filter Strip for Client Presentation
+        f_col1, f_col2, f_col3 = st.columns([1.4, 1.2, 1.2])
+        all_cats = ["All Categories", "Wedding", "Pre-Wedding", "Commercial", "Event", "Portrait", "Music Video"]
+        sel_cat = f_col1.selectbox("Filter by Category", all_cats)
+        sel_media = f_col2.radio("Media Type", ["All", "Photos", "Videos"], horizontal=True)
+        with f_col3:
+            st.markdown("<div style='height:26px;'></div>", unsafe_allow_html=True)
+            if st.button("Book Client for This Category", icon=":material/add_circle:", type="primary", use_container_width=True):
+                if sel_cat != "All Categories":
+                    st.session_state["prefill_category"] = sel_cat
+                st.session_state["nav_override"] = ":material/add_circle:  New Booking"
+                st.rerun()
+
+        filtered_port = list(portfolio_items)
+        if sel_cat != "All Categories":
+            filtered_port = [x for x in filtered_port if x.get("category") == sel_cat]
+        if sel_media == "Photos":
+            filtered_port = [x for x in filtered_port if x.get("media_type") == "Photo"]
+        elif sel_media == "Videos":
+            filtered_port = [x for x in filtered_port if x.get("media_type") == "Video"]
+
+        st.divider()
+
+        if not filtered_port:
+            st.warning("No portfolio items match the selected filter.", icon=":material/filter_list_off:")
+        else:
+            photos_list = [x for x in filtered_port if x.get("media_type") == "Photo"]
+            videos_list = [x for x in filtered_port if x.get("media_type") == "Video"]
+
+            # --- VIDEOS SHOWCASE ---
+            if videos_list:
+                st.markdown("#### Featured Films & Teasers")
+                v_cols = st.columns(2)
+                for idx, item in enumerate(videos_list):
+                    with v_cols[idx % 2]:
+                        st.markdown(f"""
+                        <div class="portfolio-card">
+                            <span class="portfolio-cat-pill">{item.get('category', 'Film')} • VIDEO</span>
+                            <p class="portfolio-title">{item.get('title', 'Untitled Film')}</p>
+                            <p class="portfolio-caption">{item.get('caption') or company_cfg['CompanyName']}</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        play_url = _normalize_media_url(item.get("url", ""), "Video")
+                        try:
+                            st.video(play_url)
+                        except Exception:
+                            st.markdown(f"[Open Video Link]({item.get('url', '')})")
+
+            if videos_list and photos_list:
+                st.divider()
+
+            # --- PHOTOS SHOWCASE ---
+            if photos_list:
+                st.markdown("#### Photography Showcase")
+                p_cols = st.columns(3)
+                for idx, item in enumerate(photos_list):
+                    with p_cols[idx % 3]:
+                        img_url = _normalize_media_url(item.get("url", ""), "Photo")
+                        try:
+                            st.image(img_url, use_container_width=True)
+                        except Exception:
+                            st.warning("Unable to load image preview—verify public link access.", icon=":material/broken_image:")
+                        st.markdown(f"""
+                        <div class="portfolio-card">
+                            <span class="portfolio-cat-pill">{item.get('category', 'Photo')} • PHOTO</span>
+                            <p class="portfolio-title">{item.get('title', 'Untitled Photo')}</p>
+                            <p class="portfolio-caption">{item.get('caption') or company_cfg['CompanyName']}</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+
+            # --- SHARE VIA WHATSAPP & MANAGE ITEMS ---
+            st.divider()
+            sh_col1, sh_col2 = st.columns([1.4, 1])
+            with sh_col1:
+                st.markdown("#### Share Portfolio Links with Client (WhatsApp)")
+                share_lines = [f"*{company_cfg['CompanyName']} — Sample Portfolio*"]
+                for item in filtered_port[:10]:
+                    share_lines.append(f"• [{item.get('category')}] {item.get('title')}: {item.get('url')}")
+                st.text_area("Copy & Send to Prospective Client", value="\n".join(share_lines), height=160)
+
+            with sh_col2:
+                st.markdown("#### Remove a Portfolio Item")
+                del_options = [f"{x.get('title')} ({x.get('media_type')} • {x.get('category')}) [ID: {x.get('id')}]" for x in portfolio_items]
+                sel_del_item = st.selectbox("Select Item to Remove", del_options)
+                if st.button("Delete Selected Item", icon=":material/delete:", type="secondary", use_container_width=True):
+                    del_idx = del_options.index(sel_del_item)
+                    del_id = portfolio_items[del_idx].get("id")
+                    updated_portfolio = [x for x in portfolio_items if x.get("id") != del_id]
+                    save_settings_state(port_list=updated_portfolio)
+                    st.success("Removed item from portfolio.", icon=":material/check_circle:")
+                    st.rerun()
+
+# ==========================================
 # MODULE 1B: NEPALI SAHIT CALENDAR (WEDDING, BRATABANDHA, PASNI)
 # ==========================================
 elif active_module == "sahit":
@@ -752,7 +947,6 @@ elif active_module == "sahit":
         default=["Wedding", "Bratabandha", "Pasni"]
     )
 
-    # Quick Add / Bulk Paste Sahit Panel at Top so user can populate exact patrika dates immediately
     with st.expander("Add / Bulk Paste Your Panchanga Sahit Dates", expanded=(len(all_sahit_records) == 0), icon=":material/edit_calendar:"):
         add_tab1, add_tab2 = st.tabs([":material/event_available: Single Date Picker", ":material/playlist_add: Bulk Paste Month Dates"])
 
@@ -776,7 +970,7 @@ elif active_module == "sahit":
                         "type": cs_type,
                         "note": cs_note.strip() or f"{BS_MONTHS[cs_m - 1]} {cs_type} Sahit"
                     })
-                    save_sahit_records_to_settings(updated_custom)
+                    save_settings_state(sahit_list=updated_custom)
                     st.success(f"Saved {cs_type} Sahit on {new_bs_str} BS!", icon=":material/check_circle:")
                     st.rerun()
 
@@ -813,7 +1007,7 @@ elif active_module == "sahit":
                                 })
                                 existing_pairs.add((bs_fmt, bk_type))
                                 added_cnt += 1
-                        save_sahit_records_to_settings(updated_custom)
+                        save_settings_state(sahit_list=updated_custom)
                         st.success(f"Added {added_cnt} {bk_type} Sahit date(s) for {BS_MONTHS[bk_m - 1]} {bk_y}!", icon=":material/check_circle:")
                         st.rerun()
 
@@ -954,7 +1148,7 @@ elif active_module == "sahit":
                         item for item in custom_sahit_records
                         if not (item.get("bs_date") == target_bs_str and item.get("type") == target_type)
                     ]
-                    save_sahit_records_to_settings(updated_custom)
+                    save_settings_state(sahit_list=updated_custom)
                     st.success("Removed Sahit entry.", icon=":material/check_circle:")
                     st.rerun()
         else:
@@ -1775,6 +1969,8 @@ elif active_module == "setup":
             ]
             if custom_sahit_records:
                 rows_to_save.append({'Key': 'SahitCustomJSON', 'Value': json.dumps(custom_sahit_records)})
+            if portfolio_items:
+                rows_to_save.append({'Key': 'PortfolioJSON', 'Value': json.dumps(portfolio_items)})
             new_settings = pd.DataFrame(rows_to_save)
             try:
                 conn.update(worksheet="Settings", data=new_settings)
