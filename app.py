@@ -1195,17 +1195,25 @@ elif page == "⚙️ Reset & Setup":
     st.subheader("🔥 Clean-Slate Database Reset & Auto-Initializer")
     st.info("Ensure your Google Sheet has **5 tabs** named exactly: `Bookings`, `Events`, `Transactions`, `Crew`, and `Settings`.")
 
-    confirm_wipe = st.checkbox("I confirm I want to wipe all existing records in Bookings, Events, Transactions, and Crew to start fresh.")
-    if st.button("🚀 Reset All Data & Initialize Clean v2 Tables", type="primary", disabled=not confirm_wipe):
+   if st.button("🚀 Reset All Data & Initialize Clean v2 Tables", type="primary", disabled=not confirm_wipe):
         try:
-            conn.update(worksheet="Bookings", data=pd.DataFrame(columns=BOOKING_COLS))
-            conn.update(worksheet="Events", data=pd.DataFrame(columns=EVENT_COLS))
-            conn.update(worksheet="Transactions", data=pd.DataFrame(columns=TX_COLS))
-            conn.update(worksheet="Crew", data=pd.DataFrame(columns=CREW_COLS))
+            st.cache_data.clear()
+            tables = {
+                "Bookings": BOOKING_COLS,
+                "Events": EVENT_COLS,
+                "Transactions": TX_COLS,
+                "Crew": CREW_COLS,
+            }
+            for sheet_name, cols in tables.items():
+                blank_row = pd.DataFrame([{c: "" for c in cols}])
+                conn.update(worksheet=sheet_name, data=blank_row)
+                conn.update(worksheet=sheet_name, data=pd.DataFrame(columns=cols))
+
             init_settings = pd.DataFrame([{'Key': k, 'Value': v} for k, v in company_cfg.items()])
             conn.update(worksheet="Settings", data=init_settings)
             st.cache_data.clear()
             st.success("✅ Clean-slate reset complete! All 5 tables are initialized and ready.")
             st.rerun()
         except Exception as e:
+            st.error(f"Write failed on worksheet: {type(e).__name__} — {e}")
             st.error(f"Could not write to one of the tabs. Verify all 5 worksheet names (`Bookings`, `Events`, `Transactions`, `Crew`, `Settings`) exist in your Google Sheet. Error: {e}")
