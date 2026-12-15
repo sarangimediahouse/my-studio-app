@@ -3,6 +3,7 @@ import pandas as pd
 from datetime import date
 import uuid
 import time
+import json
 import urllib.parse
 import nepali_datetime
 import plotly.express as px
@@ -105,6 +106,91 @@ st.markdown("""
         margin: 10px 0 14px 0;
         color: #F3F4F6;
         font-size: 0.9rem;
+    }
+
+    /* Sahit Calendar Grid Cards */
+    .sahit-day-card {
+        background: linear-gradient(145deg, #131722 0%, #0E1118 100%);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 10px;
+        padding: 10px 10px;
+        min-height: 112px;
+        margin-bottom: 8px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+
+    .sahit-day-active {
+        border: 1px solid rgba(212, 175, 55, 0.55);
+        background: linear-gradient(145deg, #1B1811 0%, #11141D 100%);
+        box-shadow: 0 4px 14px rgba(212, 175, 55, 0.12);
+    }
+
+    .sahit-day-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+    }
+
+    .sahit-bs-num {
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #F9FAFB;
+    }
+
+    .sahit-ad-num {
+        font-size: 0.72rem;
+        color: #9CA3AF;
+    }
+
+    .pill-wedding {
+        display: inline-block;
+        background: rgba(212, 175, 55, 0.18);
+        color: #FDE047;
+        border: 1px solid rgba(212, 175, 55, 0.45);
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 6px;
+        margin: 2px 0;
+    }
+
+    .pill-bratabandha {
+        display: inline-block;
+        background: rgba(59, 130, 246, 0.18);
+        color: #93C5FD;
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 6px;
+        margin: 2px 0;
+    }
+
+    .pill-pasni {
+        display: inline-block;
+        background: rgba(16, 185, 129, 0.18);
+        color: #6EE7B7;
+        border: 1px solid rgba(16, 185, 129, 0.45);
+        font-size: 0.68rem;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 6px;
+        margin: 2px 0;
+    }
+
+    .pill-booked {
+        display: inline-block;
+        background: rgba(239, 68, 68, 0.18);
+        color: #FCA5A5;
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        font-size: 0.66rem;
+        font-weight: 600;
+        padding: 2px 6px;
+        border-radius: 5px;
+        margin-top: 3px;
     }
 
     /* Metric KPI Cards */
@@ -290,7 +376,6 @@ DELIV_FIELDS = [
     ('Deliv USB', 'Pen Drive Delivered')
 ]
 
-# Catalog of Client Deliverables for New Booking (Label, Default Checked, Default Qty, Mapped Schema Column)
 BOOKING_DELIV_CATALOG = [
     ("Karizma Album", True, 1, "Deliv Album"),
     ("Medium Album", False, 1, "Deliv Album"),
@@ -300,6 +385,120 @@ BOOKING_DELIV_CATALOG = [
     ("Cinematic Highlight Video", True, 1, "Deliv Highlight"),
     ("Full Event Video", True, 1, "Deliv FullVideo"),
     ("All Edited Photos (Soft Copy)", True, 1, "Deliv Edited"),
+]
+
+# Pre-loaded Nepali Sahit Reference (2083 BS Panchanga Auspicious Dates)
+DEFAULT_SAHIT_RECORDS = [
+    # 2083 BS Wedding (Bibaha)
+    {"bs_date": "2083-01-08", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-01-13", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-01-15", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-01-22", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-01-23", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-01-25", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-01-29", "type": "Wedding", "note": "Baishakh Bibaha Sahit"},
+    {"bs_date": "2083-02-01", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-03", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-06", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-07", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-11", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-12", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-13", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-23", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-24", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-02-29", "type": "Wedding", "note": "Jestha Bibaha Sahit"},
+    {"bs_date": "2083-03-04", "type": "Wedding", "note": "Ashadh Bibaha Sahit"},
+    {"bs_date": "2083-03-07", "type": "Wedding", "note": "Ashadh Bibaha Sahit"},
+    {"bs_date": "2083-03-08", "type": "Wedding", "note": "Ashadh Bibaha Sahit"},
+    {"bs_date": "2083-03-10", "type": "Wedding", "note": "Ashadh Bibaha Sahit"},
+    {"bs_date": "2083-03-11", "type": "Wedding", "note": "Ashadh Bibaha Sahit"},
+    {"bs_date": "2083-08-03", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-04", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-09", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-11", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-12", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-16", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-18", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-23", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-24", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-25", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-26", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-08-30", "type": "Wedding", "note": "Mangsir Bibaha Sahit"},
+    {"bs_date": "2083-10-03", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-04", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-08", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-12", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-13", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-14", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-20", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-21", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-22", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-24", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-27", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-10-28", "type": "Wedding", "note": "Magh Bibaha Sahit"},
+    {"bs_date": "2083-11-06", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-07", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-08", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-09", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-11", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-12", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-18", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-21", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-22", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-23", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-24", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-26", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-27", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-28", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    {"bs_date": "2083-11-29", "type": "Wedding", "note": "Falgun Bibaha Sahit"},
+    # 2083 BS Bratabandha
+    {"bs_date": "2083-01-13", "type": "Bratabandha", "note": "Baishakh Bratabandha Sahit"},
+    {"bs_date": "2083-01-17", "type": "Bratabandha", "note": "Baishakh Bratabandha Sahit"},
+    {"bs_date": "2083-01-24", "type": "Bratabandha", "note": "Baishakh Bratabandha Sahit"},
+    {"bs_date": "2083-02-07", "type": "Bratabandha", "note": "Jestha Bratabandha Sahit"},
+    {"bs_date": "2083-02-14", "type": "Bratabandha", "note": "Jestha Bratabandha Sahit"},
+    {"bs_date": "2083-03-04", "type": "Bratabandha", "note": "Ashadh Bratabandha Sahit"},
+    {"bs_date": "2083-10-08", "type": "Bratabandha", "note": "Magh Bratabandha Sahit"},
+    {"bs_date": "2083-10-14", "type": "Bratabandha", "note": "Magh Bratabandha Sahit"},
+    {"bs_date": "2083-10-22", "type": "Bratabandha", "note": "Magh Bratabandha Sahit"},
+    {"bs_date": "2083-10-28", "type": "Bratabandha", "note": "Magh Bratabandha Sahit"},
+    {"bs_date": "2083-11-06", "type": "Bratabandha", "note": "Falgun Bratabandha Sahit"},
+    {"bs_date": "2083-11-12", "type": "Bratabandha", "note": "Falgun Bratabandha Sahit"},
+    {"bs_date": "2083-11-21", "type": "Bratabandha", "note": "Falgun Bratabandha Sahit"},
+    {"bs_date": "2083-11-26", "type": "Bratabandha", "note": "Falgun Bratabandha Sahit"},
+    {"bs_date": "2083-12-04", "type": "Bratabandha", "note": "Chaitra Bratabandha Sahit"},
+    {"bs_date": "2083-12-11", "type": "Bratabandha", "note": "Chaitra Bratabandha Sahit"},
+    # 2083 BS Pasni (Annaprashan)
+    {"bs_date": "2083-01-06", "type": "Pasni", "note": "Baishakh Pasni Sahit"},
+    {"bs_date": "2083-01-10", "type": "Pasni", "note": "Baishakh Pasni Sahit"},
+    {"bs_date": "2083-01-17", "type": "Pasni", "note": "Baishakh Pasni Sahit"},
+    {"bs_date": "2083-01-24", "type": "Pasni", "note": "Baishakh Pasni Sahit"},
+    {"bs_date": "2083-02-04", "type": "Pasni", "note": "Jestha Pasni Sahit"},
+    {"bs_date": "2083-02-11", "type": "Pasni", "note": "Jestha Pasni Sahit"},
+    {"bs_date": "2083-02-20", "type": "Pasni", "note": "Jestha Pasni Sahit"},
+    {"bs_date": "2083-03-03", "type": "Pasni", "note": "Ashadh Pasni Sahit"},
+    {"bs_date": "2083-03-11", "type": "Pasni", "note": "Ashadh Pasni Sahit"},
+    {"bs_date": "2083-04-07", "type": "Pasni", "note": "Shrawan Pasni Sahit"},
+    {"bs_date": "2083-04-14", "type": "Pasni", "note": "Shrawan Pasni Sahit"},
+    {"bs_date": "2083-05-04", "type": "Pasni", "note": "Bhadra Pasni Sahit"},
+    {"bs_date": "2083-05-11", "type": "Pasni", "note": "Bhadra Pasni Sahit"},
+    {"bs_date": "2083-06-08", "type": "Pasni", "note": "Ashwin Pasni Sahit"},
+    {"bs_date": "2083-06-15", "type": "Pasni", "note": "Ashwin Pasni Sahit"},
+    {"bs_date": "2083-07-05", "type": "Pasni", "note": "Kartik Pasni Sahit"},
+    {"bs_date": "2083-07-12", "type": "Pasni", "note": "Kartik Pasni Sahit"},
+    {"bs_date": "2083-08-04", "type": "Pasni", "note": "Mangsir Pasni Sahit"},
+    {"bs_date": "2083-08-11", "type": "Pasni", "note": "Mangsir Pasni Sahit"},
+    {"bs_date": "2083-08-18", "type": "Pasni", "note": "Mangsir Pasni Sahit"},
+    {"bs_date": "2083-09-02", "type": "Pasni", "note": "Poush Pasni Sahit"},
+    {"bs_date": "2083-09-09", "type": "Pasni", "note": "Poush Pasni Sahit"},
+    {"bs_date": "2083-10-04", "type": "Pasni", "note": "Magh Pasni Sahit"},
+    {"bs_date": "2083-10-12", "type": "Pasni", "note": "Magh Pasni Sahit"},
+    {"bs_date": "2083-10-21", "type": "Pasni", "note": "Magh Pasni Sahit"},
+    {"bs_date": "2083-11-06", "type": "Pasni", "note": "Falgun Pasni Sahit"},
+    {"bs_date": "2083-11-12", "type": "Pasni", "note": "Falgun Pasni Sahit"},
+    {"bs_date": "2083-11-22", "type": "Pasni", "note": "Falgun Pasni Sahit"},
+    {"bs_date": "2083-12-04", "type": "Pasni", "note": "Chaitra Pasni Sahit"},
+    {"bs_date": "2083-12-11", "type": "Pasni", "note": "Chaitra Pasni Sahit"},
 ]
 
 def load_sheet_safe(worksheet_name, columns):
@@ -320,12 +519,37 @@ crew_df, ok_crew = load_sheet_safe("Crew", CREW_COLS)
 settings_df, ok_settings = load_sheet_safe("Settings", SETTINGS_COLS)
 
 company_cfg = DEFAULT_SETTINGS.copy()
+custom_sahit_records = []
 if not settings_df.empty:
     for _, r in settings_df.iterrows():
         k = str(r.get('Key', '')).strip()
         v = str(r.get('Value', '')).strip()
         if k in company_cfg and v and v.lower() != 'nan':
             company_cfg[k] = v
+        elif k == 'SahitCustomJSON' and v and v.lower() != 'nan':
+            try:
+                loaded_list = json.loads(v)
+                if isinstance(loaded_list, list):
+                    custom_sahit_records = loaded_list
+            except Exception:
+                pass
+
+# Combine Built-in 2083 Sahit + Any User-Added Custom Sahit Dates
+all_sahit_records = []
+seen_sahit_keys = set()
+for item in (custom_sahit_records + DEFAULT_SAHIT_RECORDS):
+    key_tuple = (str(item.get("bs_date", "")).strip(), str(item.get("type", "")).strip())
+    if key_tuple[0] and key_tuple[1] and key_tuple not in seen_sahit_keys:
+        seen_sahit_keys.add(key_tuple)
+        all_sahit_records.append({
+            "bs_date": key_tuple[0],
+            "type": key_tuple[1],
+            "note": str(item.get("note", "")).strip()
+        })
+
+sahit_by_bs = {}
+for rec in all_sahit_records:
+    sahit_by_bs.setdefault(rec["bs_date"], []).append(rec)
 
 if not bookings_df.empty:
     for col in ['Total', 'Advance', 'Mid Payment', 'Final Payment']:
@@ -412,8 +636,27 @@ def ad_bs_picker(label, prefix, default_date=None):
 
     f_ad = st.session_state[ad_key]
     f_bs = nepali_datetime.date(st.session_state[y_key], st.session_state[m_key], st.session_state[d_key])
-    st.caption(f"Selected Date: {f_ad:%Y-%m-%d} AD  |  {f_bs} BS")
-    return f_ad, str(f_bs)
+    f_bs_str = str(f_bs)
+
+    # Live Sahit & Studio Availability Check
+    sahits_today = sahit_by_bs.get(f_bs_str, [])
+    sahit_badge = ""
+    if sahits_today:
+        types_str = " + ".join([s["type"] for s in sahits_today])
+        sahit_badge = f"  |  Auspicious Sahit: {types_str}"
+
+    booked_today = []
+    if not events_df.empty:
+        matched_ev = events_df[events_df['BS Date'].astype(str).str.strip() == f_bs_str]
+        if not matched_ev.empty:
+            booked_today = matched_ev['Client'].astype(str).tolist()
+
+    if booked_today:
+        st.caption(f"Selected Date: {f_ad:%Y-%m-%d} AD  |  {f_bs_str} BS{sahit_badge}  |  Studio Busy ({len(booked_today)} shoot: {', '.join(booked_today)})")
+    else:
+        st.caption(f"Selected Date: {f_ad:%Y-%m-%d} AD  |  {f_bs_str} BS{sahit_badge}  |  Studio Available")
+
+    return f_ad, f_bs_str
 
 # ==========================================
 # 5. FINANCIAL & WALLET CALCULATION ENGINE
@@ -462,6 +705,7 @@ st.markdown(f"""
 
 NAV_CONFIG = [
     ("dashboard", ":material/dashboard:  Command Dashboard"),
+    ("sahit", ":material/calendar_month:  Sahit Calendar"),
     ("clients", ":material/person_search:  Client Hub"),
     ("new_booking", ":material/add_circle:  New Booking"),
     ("crew", ":material/groups:  Crew & Payouts"),
@@ -474,8 +718,11 @@ NAV_CONFIG = [
 NAV_LABELS = [label for _, label in NAV_CONFIG]
 LABEL_TO_KEY = {label: key for key, label in NAV_CONFIG}
 
+if "nav_override" in st.session_state:
+    st.session_state["main_nav_widget"] = st.session_state.pop("nav_override")
+
 if is_mobile:
-    selected_label = st.selectbox("Navigate Module:", NAV_LABELS, label_visibility="collapsed")
+    selected_label = st.selectbox("Navigate Module:", NAV_LABELS, key="main_nav_widget", label_visibility="collapsed")
 else:
     with st.sidebar:
         try:
@@ -483,7 +730,7 @@ else:
         except Exception:
             pass
         st.caption("NAVIGATION")
-        selected_label = st.radio("Navigation", NAV_LABELS, label_visibility="collapsed")
+        selected_label = st.radio("Navigation", NAV_LABELS, key="main_nav_widget", label_visibility="collapsed")
         st.divider()
         st.caption(f"BS Date: {nepali_datetime.date.today()}\nAD Date: {date.today():%Y-%m-%d}")
 
@@ -586,6 +833,192 @@ if active_module == "dashboard":
                           color_discrete_sequence=['#D4AF37', '#10B981', '#3B82F6', '#F43F5E', '#A855F7'])
             fig2.update_layout(paper_bgcolor='rgba(0,0,0,0)', font_color='#E5E7EB', height=280)
             st.plotly_chart(fig2, use_container_width=True)
+
+# ==========================================
+# MODULE 1B: NEPALI SAHIT CALENDAR (WEDDING, BRATABANDHA, PASNI)
+# ==========================================
+elif active_module == "sahit":
+    st.subheader("Nepali Auspicious Sahit Calendar (Wedding, Bratabandha & Pasni)")
+    st.caption("View Bikram Sambat auspicious dates alongside your studio's booked shoots, check open Sahit dates, or add custom Panchanga dates.")
+
+    today_bs = nepali_datetime.date.today()
+    default_yr = 2083 if today_bs.year <= 2083 else today_bs.year
+
+    sc1, sc2, sc3 = st.columns([1, 1.3, 1.7])
+    sel_bs_year = sc1.selectbox("BS Year", list(range(2082, 2090)), index=list(range(2082, 2090)).index(default_yr))
+    sel_bs_month = sc2.selectbox("BS Month", list(range(1, 13)), index=0, format_func=lambda m: f"{m:02d} — {BS_MONTHS[m - 1]}")
+    filter_types = sc3.multiselect(
+        "Filter Event Sahit",
+        ["Wedding", "Bratabandha", "Pasni"],
+        default=["Wedding", "Bratabandha", "Pasni"]
+    )
+
+    # Map booked events by BS Date for live availability indicator
+    booked_map = {}
+    if not events_df.empty:
+        for _, er in events_df.iterrows():
+            b_str = str(er.get('BS Date', '')).strip()
+            if b_str:
+                booked_map.setdefault(b_str, []).append(f"{er.get('Client', '')} ({er.get('Event Name', '')})")
+
+    valid_days = _valid_bs_days(sel_bs_year, sel_bs_month)
+    month_prefix = f"{sel_bs_year}-{sel_bs_month:02d}-"
+
+    # Summary Metrics for Selected Month
+    month_sahits = [
+        r for r in all_sahit_records
+        if r["bs_date"].startswith(month_prefix) and r["type"] in filter_types
+    ]
+    wed_cnt = sum(1 for r in month_sahits if r["type"] == "Wedding")
+    brata_cnt = sum(1 for r in month_sahits if r["type"] == "Bratabandha")
+    pasni_cnt = sum(1 for r in month_sahits if r["type"] == "Pasni")
+    open_sahit_dates = sorted(list({
+        r["bs_date"] for r in month_sahits if r["bs_date"] not in booked_map
+    }))
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Wedding Sahit Days", f"{wed_cnt} Days")
+    m2.metric("Bratabandha Sahit", f"{brata_cnt} Days")
+    m3.metric("Pasni Sahit", f"{pasni_cnt} Days")
+    m4.metric("Open Unbooked Sahits", f"{len(open_sahit_dates)} Dates")
+
+    st.divider()
+    st.markdown(f"#### {BS_MONTHS[sel_bs_month - 1]} {sel_bs_year} BS — Monthly Sahit & Studio Availability Grid")
+
+    # Weekday Header Row (Sun - Sat)
+    day_names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    h_cols = st.columns(7)
+    for idx, d_name in enumerate(day_names):
+        h_cols[idx].markdown(f"<div style='text-align:center; color:#D4AF37; font-size:0.78rem; font-weight:700; letter-spacing:0.06em; padding-bottom:6px;'>{d_name.upper()}</div>", unsafe_allow_html=True)
+
+    # First day of BS month weekday offset (Python weekday: Mon=0..Sun=6 -> convert to Sun=0..Sat=6)
+    first_ad_dt = nepali_datetime.date(sel_bs_year, sel_bs_month, 1).to_datetime_date()
+    start_offset = (first_ad_dt.weekday() + 1) % 7
+
+    cells = [None] * start_offset + valid_days
+    while len(cells) % 7 != 0:
+        cells.append(None)
+
+    for row_start in range(0, len(cells), 7):
+        week_cols = st.columns(7)
+        for col_idx in range(7):
+            day_num = cells[row_start + col_idx]
+            with week_cols[col_idx]:
+                if day_num is None:
+                    st.markdown("<div style='min-height:112px; opacity:0.15; border:1px dashed #374151; border-radius:10px; margin-bottom:8px;'></div>", unsafe_allow_html=True)
+                else:
+                    bs_str = f"{sel_bs_year}-{sel_bs_month:02d}-{day_num:02d}"
+                    ad_dt = nepali_datetime.date(sel_bs_year, sel_bs_month, day_num).to_datetime_date()
+                    day_sahits = [s for s in sahit_by_bs.get(bs_str, []) if s["type"] in filter_types]
+                    day_bookings = booked_map.get(bs_str, [])
+
+                    badges_html = ""
+                    for s in day_sahits:
+                        if s["type"] == "Wedding":
+                            badges_html += "<div><span class='pill-wedding'>Wedding Sahit</span></div>"
+                        elif s["type"] == "Bratabandha":
+                            badges_html += "<div><span class='pill-bratabandha'>Bratabandha</span></div>"
+                        elif s["type"] == "Pasni":
+                            badges_html += "<div><span class='pill-pasni'>Pasni Sahit</span></div>"
+
+                    if day_bookings:
+                        badges_html += f"<div><span class='pill-booked'>Booked ({len(day_bookings)})</span></div>"
+
+                    active_cls = "sahit-day-card sahit-day-active" if (day_sahits or day_bookings) else "sahit-day-card"
+                    st.markdown(f"""
+                    <div class="{active_cls}">
+                        <div class="sahit-day-header">
+                            <span class="sahit-bs-num">{day_num}</span>
+                            <span class="sahit-ad-num">{ad_dt.strftime('%b %d')}</span>
+                        </div>
+                        <div>{badges_html}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+    st.divider()
+
+    # Actionable Sahit Table + Quick Book Jump
+    left_sahit, right_sahit = st.columns([1.4, 1])
+
+    with left_sahit:
+        st.markdown(f"#### All Sahit Dates in {BS_MONTHS[sel_bs_month - 1]} {sel_bs_year} BS")
+        if month_sahits:
+            rows_display = []
+            for r in sorted(month_sahits, key=lambda x: x["bs_date"]):
+                parts = [int(p) for p in r["bs_date"].split("-")]
+                ad_conv = nepali_datetime.date(parts[0], parts[1], parts[2]).to_datetime_date()
+                b_clients = booked_map.get(r["bs_date"], [])
+                rows_display.append({
+                    "BS Date": r["bs_date"],
+                    "AD Date": ad_conv.strftime("%Y-%m-%d (%a)"),
+                    "Ceremony": r["type"],
+                    "Studio Status": f"Booked ({', '.join(b_clients)})" if b_clients else "Available",
+                    "Notes": r.get("note", "")
+                })
+            st.dataframe(pd.DataFrame(rows_display), hide_index=True, use_container_width=True)
+        else:
+            st.info("No Sahit dates listed for this month under the selected filters.", icon=":material/event_busy:")
+
+    with right_sahit:
+        st.markdown("#### Quick-Book a Sahit Date")
+        if month_sahits:
+            sahit_choices = []
+            sahit_lookup = {}
+            for r in sorted(month_sahits, key=lambda x: x["bs_date"]):
+                parts = [int(p) for p in r["bs_date"].split("-")]
+                ad_conv = nepali_datetime.date(parts[0], parts[1], parts[2]).to_datetime_date()
+                status_tag = "BOOKED" if r["bs_date"] in booked_map else "FREE"
+                lbl = f"{r['bs_date']} BS ({ad_conv:%b %d}) — {r['type']} [{status_tag}]"
+                if lbl not in sahit_lookup:
+                    sahit_choices.append(lbl)
+                    sahit_lookup[lbl] = (ad_conv, r["type"])
+
+            chosen_sahit = st.selectbox("Select Auspicious Date", sahit_choices)
+            if st.button("Create Booking on This Sahit Date", icon=":material/add_circle:", type="primary", use_container_width=True):
+                target_ad, target_type = sahit_lookup[chosen_sahit]
+                st.session_state["nb_ev_1_ad"] = target_ad
+                bs_obj = nepali_datetime.date.from_datetime_date(target_ad)
+                st.session_state["nb_ev_1_bs_year"] = bs_obj.year
+                st.session_state["nb_ev_1_bs_month"] = bs_obj.month
+                st.session_state["nb_ev_1_bs_day"] = bs_obj.day
+                st.session_state["prefill_category"] = "Wedding" if target_type == "Wedding" else "Event"
+                st.session_state["prefill_event_name"] = "Main Wedding" if target_type == "Wedding" else f"{target_type} Ceremony"
+                st.session_state["nav_override"] = ":material/add_circle:  New Booking"
+                st.rerun()
+
+        st.markdown("---")
+        with st.expander("Add Custom Sahit Date (Any Year)", icon=":material/edit_calendar:"):
+            with st.form("add_custom_sahit_form", clear_on_submit=True):
+                cs_y = st.selectbox("BS Year", list(range(2082, 2092)), index=1, key="cs_y")
+                cs_c1, cs_c2 = st.columns(2)
+                cs_m = cs_c1.selectbox("BS Month", list(range(1, 13)), format_func=lambda m: BS_MONTHS[m - 1], key="cs_m")
+                cs_d = cs_c2.selectbox("BS Day", _valid_bs_days(cs_y, cs_m), key="cs_d")
+                cs_type = st.selectbox("Ceremony Type", ["Wedding", "Bratabandha", "Pasni"])
+                cs_note = st.text_input("Note (Optional)", placeholder="e.g. Panchanga Subha Muhurta")
+
+                if st.form_submit_button("Save Custom Sahit Date", icon=":material/save:", type="primary", use_container_width=True):
+                    new_bs_str = f"{cs_y}-{cs_m:02d}-{cs_d:02d}"
+                    updated_custom = [
+                        item for item in custom_sahit_records
+                        if not (item.get("bs_date") == new_bs_str and item.get("type") == cs_type)
+                    ]
+                    updated_custom.append({
+                        "bs_date": new_bs_str,
+                        "type": cs_type,
+                        "note": cs_note.strip() or f"{BS_MONTHS[cs_m - 1]} {cs_type} Sahit"
+                    })
+                    clean_s = settings_df[SETTINGS_COLS].copy() if not settings_df.empty else pd.DataFrame(columns=SETTINGS_COLS)
+                    if 'SahitCustomJSON' in clean_s['Key'].values:
+                        clean_s.loc[clean_s['Key'] == 'SahitCustomJSON', 'Value'] = json.dumps(updated_custom)
+                    else:
+                        clean_s = pd.concat([
+                            clean_s,
+                            pd.DataFrame([{'Key': 'SahitCustomJSON', 'Value': json.dumps(updated_custom)}])
+                        ], ignore_index=True)
+                    conn.update(worksheet="Settings", data=clean_s)
+                    st.cache_data.clear()
+                    st.success(f"Saved {cs_type} Sahit on {new_bs_str} BS!", icon=":material/check_circle:")
+                    st.rerun()
 
 # ==========================================
 # MODULE 2: DEDICATED CLIENT HUB
@@ -885,10 +1318,15 @@ elif active_module == "new_booking":
         if "nb_total" in st.session_state:
             st.session_state.nb_adv = int(st.session_state.nb_total * 0.25)
 
+    cat_options = ["Wedding", "Pre-Wedding", "Commercial", "Event", "Portrait", "Music Video"]
+    prefill_cat = st.session_state.pop("prefill_category", None)
+    default_cat_idx = cat_options.index(prefill_cat) if prefill_cat in cat_options else 0
+    prefill_ev_title = st.session_state.pop("prefill_event_name", "Main Wedding")
+
     c1, c2, c3, c4 = st.columns([2, 1.3, 1, 1])
     client_name = c1.text_input("Client / Couple Name *", placeholder="e.g. Aarav & Sita")
     client_phone = c2.text_input("Client Phone / WhatsApp", placeholder="e.g. 9841000000")
-    category = c3.selectbox("Category", ["Wedding", "Pre-Wedding", "Commercial", "Event", "Portrait", "Music Video"])
+    category = c3.selectbox("Category", cat_options, index=default_cat_idx)
     lead_src = c4.selectbox("Lead Source", ["Instagram", "TikTok", "Referral", "Facebook", "Repeat Client", "Walk-In"])
 
     m1, m2, m3 = st.columns(3)
@@ -912,7 +1350,6 @@ elif active_module == "new_booking":
         'Deliv USB': False,
     }
 
-    # Two-column grid of Checkboxes + Quantity Inputs
     grid_col1, grid_col2 = st.columns(2)
     for idx, (item_label, default_chk, default_qty, mapped_col) in enumerate(BOOKING_DELIV_CATALOG):
         target_col = grid_col1 if idx % 2 == 0 else grid_col2
@@ -934,7 +1371,6 @@ elif active_module == "new_booking":
                 if mapped_col in deliv_flags:
                     deliv_flags[mapped_col] = True
 
-    # Custom Extra Deliverable Item + Quantity
     ex_c1, ex_c2, ex_c3 = st.columns([0.8, 2.2, 1])
     custom_chk = ex_c1.checkbox("Extra Item", value=False, key="nb_deliv_custom_chk")
     custom_name = ex_c2.text_input(
@@ -970,7 +1406,7 @@ elif active_module == "new_booking":
     for i in range(1, int(num_events) + 1):
         with st.expander(f"Event #{i} Details", expanded=(i == 1), icon=":material/event:"):
             ec1, ec2, ec3, ec4 = st.columns([1.5, 1, 1.5, 1])
-            default_ev = "Main Wedding" if i == 1 else ""
+            default_ev = prefill_ev_title if i == 1 else ""
             ev_name = ec1.text_input(f"Event {i} Name *", value=default_ev, placeholder="e.g. Haldi / Mehndi / Reception", key=f"ev_name_{i}")
             ev_side = ec2.selectbox("Coverage Side", ["Combined", "Bride Side", "Groom Side", "Corporate"], key=f"ev_side_{i}")
             ev_venue = ec3.text_input("Venue / Location", placeholder="e.g. Hyatt Regency, Kathmandu", key=f"ev_venue_{i}")
@@ -987,7 +1423,6 @@ elif active_module == "new_booking":
             b_id = str(uuid.uuid4())[:8].upper()
             first_ad, first_bs = event_entries[0][4], event_entries[0][5]
 
-            # Combine itemized deliverables + quantities cleanly into Notes
             combined_notes_parts = []
             if selected_deliv_items:
                 combined_notes_parts.append("Deliverables: " + ", ".join(selected_deliv_items))
@@ -1390,14 +1825,17 @@ elif active_module == "setup":
         s_goal = st.number_input("Monthly Revenue Target (NPR)", min_value=10000, value=int(float(company_cfg['MonthlyTarget'])), step=25000)
 
         if st.form_submit_button("Save Company Settings", icon=":material/save:", type="primary", use_container_width=True):
-            new_settings = pd.DataFrame([
+            rows_to_save = [
                 {'Key': 'CompanyName', 'Value': s_name.strip()},
                 {'Key': 'Address', 'Value': s_addr.strip()},
                 {'Key': 'RegNo', 'Value': s_reg.strip()},
                 {'Key': 'PanVatNo', 'Value': s_pan.strip()},
                 {'Key': 'Phone', 'Value': s_phone.strip()},
                 {'Key': 'MonthlyTarget', 'Value': str(int(s_goal))}
-            ])
+            ]
+            if custom_sahit_records:
+                rows_to_save.append({'Key': 'SahitCustomJSON', 'Value': json.dumps(custom_sahit_records)})
+            new_settings = pd.DataFrame(rows_to_save)
             try:
                 conn.update(worksheet="Settings", data=new_settings)
                 st.cache_data.clear()
