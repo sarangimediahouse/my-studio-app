@@ -1160,6 +1160,7 @@ Valid for 15 days. Confirm via advance to lock dates 🙏"""
             st.text_area("Copy Quotation for WhatsApp:", value=prop, height=320)
 
 # ==========================================
+# ==========================================
 # MODULE 8: COMPANY SETTINGS & CLEAN-SLATE RESET
 # ==========================================
 elif page == "⚙️ Reset & Setup":
@@ -1195,7 +1196,8 @@ elif page == "⚙️ Reset & Setup":
     st.subheader("🔥 Clean-Slate Database Reset & Auto-Initializer")
     st.info("Ensure your Google Sheet has **5 tabs** named exactly: `Bookings`, `Events`, `Transactions`, `Crew`, and `Settings`.")
 
-   if st.button("🚀 Reset All Data & Initialize Clean v2 Tables", type="primary", disabled=not confirm_wipe):
+    confirm_wipe = st.checkbox("I confirm I want to wipe all existing records in Bookings, Events, Transactions, and Crew to start fresh.")
+    if st.button("🚀 Reset All Data & Initialize Clean v2 Tables", type="primary", disabled=not confirm_wipe):
         try:
             st.cache_data.clear()
             tables = {
