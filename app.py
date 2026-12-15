@@ -96,6 +96,17 @@ st.markdown("""
         border: 1px solid rgba(212, 175, 55, 0.42);
     }
 
+    /* Deliverable Package Pill Box */
+    .deliv-summary-box {
+        background: rgba(212, 175, 55, 0.08);
+        border: 1px solid rgba(212, 175, 55, 0.28);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin: 10px 0 14px 0;
+        color: #F3F4F6;
+        font-size: 0.9rem;
+    }
+
     /* Metric KPI Cards */
     div[data-testid="stMetric"] {
         background: linear-gradient(145deg, #131722 0%, #0E1118 100%);
@@ -274,9 +285,21 @@ DELIV_FIELDS = [
     ('Deliv Edited', 'Photos Edited'),
     ('Deliv Highlight', 'Teaser / Highlight'),
     ('Deliv FullVideo', 'Full Event Video'),
-    ('Deliv Album', 'Flush-Mount Album'),
-    ('Deliv Frames', 'Photo Frames'),
+    ('Deliv Album', 'Album (Karizma / Medium)'),
+    ('Deliv Frames', 'Photo Frames / Canvas'),
     ('Deliv USB', 'Pen Drive Delivered')
+]
+
+# Catalog of Client Deliverables for New Booking (Label, Default Checked, Default Qty, Mapped Schema Column)
+BOOKING_DELIV_CATALOG = [
+    ("Karizma Album", True, 1, "Deliv Album"),
+    ("Medium Album", False, 1, "Deliv Album"),
+    ("Premium Photo Frame", True, 2, "Deliv Frames"),
+    ("Canvas Print", False, 1, "Deliv Frames"),
+    ("Pen Drive (USB)", True, 1, "Deliv USB"),
+    ("Cinematic Highlight Video", True, 1, "Deliv Highlight"),
+    ("Full Event Video", True, 1, "Deliv FullVideo"),
+    ("All Edited Photos (Soft Copy)", True, 1, "Deliv Edited"),
 ]
 
 def load_sheet_safe(worksheet_name, columns):
@@ -804,7 +827,10 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                                 st.rerun()
 
             with ctab4:
-                st.markdown("#### Post-Production & Deliverables Progress")
+                st.markdown("#### Contracted Package & Deliverables")
+                if str(client_row.get('Notes', '')).strip() and str(client_row.get('Notes', '')).lower() != 'nan':
+                    st.info(f"**Booked Package Items:** {client_row['Notes']}", icon=":material/inventory_2:")
+
                 chk_vals = {}
                 d_col1, d_col2 = st.columns(2)
                 for idx, (col_key, label_txt) in enumerate(DELIV_FIELDS):
@@ -828,13 +854,15 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
 
             with ctab5:
                 ev_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]) if not c_events.empty else client_row['Primary BS Date']
+                pkg_notes_str = str(client_row.get('Notes', '') or '').strip()
+                notes_line = f"\nDeliverables: {pkg_notes_str}" if pkg_notes_str and pkg_notes_str.lower() != 'nan' else ""
                 quick_bill = f"""=================================
 {company_cfg['CompanyName']}
 =================================
 Receipt #: SMH-{b_id}
 Date:      {nepali_datetime.date.today()} BS / {date.today()} AD
 Client:    {c_name}
-Events:    {ev_str}
+Events:    {ev_str}{notes_line}
 ---------------------------------
 Total Package:     Rs. {pkg_total:,}
 Advance Paid:      Rs. {int(client_row['Advance']):,} ({client_row['Adv Method']})
@@ -868,7 +896,71 @@ elif active_module == "new_booking":
     adv_amt = m2.number_input("Booking Advance (25%)", min_value=0, step=1000, key="nb_adv")
     adv_wallet = m3.selectbox("Advance Wallet", ["Bank", "Cash", "eSewa"])
 
-    notes = st.text_area("Package Inclusions & Notes", placeholder="e.g. Bride + Groom combined coverage, drone on wedding day, 1 Flush-Mount Album + Highlight + Full Video.")
+    st.divider()
+    st.markdown("### Client Deliverables & Item Quantities")
+    st.caption("Select the albums, frames, prints, and digital deliverables included in this client's package and set each quantity.")
+
+    selected_deliv_items = []
+    deliv_flags = {
+        'Deliv Raw': False,
+        'Deliv Culled': False,
+        'Deliv Edited': False,
+        'Deliv Highlight': False,
+        'Deliv FullVideo': False,
+        'Deliv Album': False,
+        'Deliv Frames': False,
+        'Deliv USB': False,
+    }
+
+    # Two-column grid of Checkboxes + Quantity Inputs
+    grid_col1, grid_col2 = st.columns(2)
+    for idx, (item_label, default_chk, default_qty, mapped_col) in enumerate(BOOKING_DELIV_CATALOG):
+        target_col = grid_col1 if idx % 2 == 0 else grid_col2
+        with target_col:
+            ic1, ic2 = st.columns([2.2, 1])
+            is_checked = ic1.checkbox(item_label, value=default_chk, key=f"nb_deliv_chk_{idx}")
+            qty_val = ic2.number_input(
+                "Qty",
+                min_value=1,
+                max_value=50,
+                value=default_qty,
+                step=1,
+                disabled=not is_checked,
+                key=f"nb_deliv_qty_{idx}",
+                label_visibility="collapsed"
+            )
+            if is_checked:
+                selected_deliv_items.append(f"{item_label} (x{int(qty_val)})")
+                if mapped_col in deliv_flags:
+                    deliv_flags[mapped_col] = True
+
+    # Custom Extra Deliverable Item + Quantity
+    ex_c1, ex_c2, ex_c3 = st.columns([0.8, 2.2, 1])
+    custom_chk = ex_c1.checkbox("Extra Item", value=False, key="nb_deliv_custom_chk")
+    custom_name = ex_c2.text_input(
+        "Custom Deliverable Name",
+        placeholder="e.g. Mini Parent Album / LED Wall Teaser",
+        disabled=not custom_chk,
+        key="nb_deliv_custom_name",
+        label_visibility="collapsed"
+    )
+    custom_qty = ex_c3.number_input(
+        "Custom Qty",
+        min_value=1,
+        max_value=50,
+        value=1,
+        step=1,
+        disabled=not custom_chk,
+        key="nb_deliv_custom_qty",
+        label_visibility="collapsed"
+    )
+    if custom_chk and custom_name.strip():
+        selected_deliv_items.append(f"{custom_name.strip()} (x{int(custom_qty)})")
+
+    deliv_summary_text = ", ".join(selected_deliv_items) if selected_deliv_items else "None selected"
+    st.markdown(f"<div class='deliv-summary-box'><strong>Selected Deliverables:</strong> {deliv_summary_text}</div>", unsafe_allow_html=True)
+
+    extra_notes = st.text_input("Additional Shoot Notes (Optional)", placeholder="e.g. Bride + Groom combined coverage, drone on main wedding day.")
 
     st.divider()
     st.markdown("### Multi-Day Event Schedule")
@@ -895,6 +987,14 @@ elif active_module == "new_booking":
             b_id = str(uuid.uuid4())[:8].upper()
             first_ad, first_bs = event_entries[0][4], event_entries[0][5]
 
+            # Combine itemized deliverables + quantities cleanly into Notes
+            combined_notes_parts = []
+            if selected_deliv_items:
+                combined_notes_parts.append("Deliverables: " + ", ".join(selected_deliv_items))
+            if extra_notes.strip():
+                combined_notes_parts.append(extra_notes.strip())
+            final_notes = " | ".join(combined_notes_parts)
+
             new_booking = pd.DataFrame([{
                 'Booking ID': b_id,
                 'Client': client_name.strip(),
@@ -911,15 +1011,15 @@ elif active_module == "new_booking":
                 'Final Payment': 0,
                 'Final Method': adv_wallet,
                 'Status': 'Booked',
-                'Deliv Raw': False,
-                'Deliv Culled': False,
-                'Deliv Edited': False,
-                'Deliv Highlight': False,
-                'Deliv FullVideo': False,
-                'Deliv Album': False,
-                'Deliv Frames': False,
-                'Deliv USB': False,
-                'Notes': notes
+                'Deliv Raw': deliv_flags['Deliv Raw'],
+                'Deliv Culled': deliv_flags['Deliv Culled'],
+                'Deliv Edited': deliv_flags['Deliv Edited'],
+                'Deliv Highlight': deliv_flags['Deliv Highlight'],
+                'Deliv FullVideo': deliv_flags['Deliv FullVideo'],
+                'Deliv Album': deliv_flags['Deliv Album'],
+                'Deliv Frames': deliv_flags['Deliv Frames'],
+                'Deliv USB': deliv_flags['Deliv USB'],
+                'Notes': final_notes
             }])
 
             new_events = pd.DataFrame([
@@ -945,7 +1045,7 @@ elif active_module == "new_booking":
             conn.update(worksheet="Bookings", data=pd.concat([clean_b, new_booking], ignore_index=True))
             conn.update(worksheet="Events", data=pd.concat([clean_e, new_events], ignore_index=True))
             st.cache_data.clear()
-            st.success(f"Client **{client_name.strip()}** saved! Open **Client Hub** to manage all {len(event_entries)} event(s) under their profile.", icon=":material/check_circle:")
+            st.success(f"Client **{client_name.strip()}** saved! Open **Client Hub** to manage all {len(event_entries)} event(s) and deliverables.", icon=":material/check_circle:")
             st.rerun()
 
 # ==========================================
@@ -1061,7 +1161,7 @@ elif active_module == "expenses":
     if action_type == "Studio / Client Expense":
         with st.form("exp_form", clear_on_submit=True):
             c1, c2 = st.columns(2)
-            ex_title = c1.text_input("Expense Description *", placeholder="e.g. Flush-Mount Album & Box Printing")
+            ex_title = c1.text_input("Expense Description *", placeholder="e.g. Karizma Album & Frame Printing")
             ex_amt = c2.number_input("Amount (NPR) *", min_value=1, step=100)
             c3, c4, c5 = st.columns(3)
             ex_cat = c3.selectbox("Category", ["Album & Print", "Gear & Tech", "Travel & Fuel", "Office Rent & Bills", "Marketing", "Meals", "General"])
@@ -1179,6 +1279,10 @@ elif active_module == "billing":
             b_events = events_df[events_df['Booking ID'].astype(str).str.strip() == str(row['Booking ID']).strip()] if not events_df.empty else pd.DataFrame()
             ev_list_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in b_events.iterrows()]) if not b_events.empty else row['Primary BS Date']
 
+            pkg_notes_inv = str(row.get('Notes', '') or '').strip()
+            deliv_wa_line = f"\nItems:     {pkg_notes_inv}" if pkg_notes_inv and pkg_notes_inv.lower() != 'nan' else ""
+            deliv_html_line = f"<br><strong>Deliverables:</strong> {pkg_notes_inv}" if pkg_notes_inv and pkg_notes_inv.lower() != 'nan' else ""
+
             vat_line_wa = f"\nVAT (13%):          Rs. {vat_amt:,}\nGrand Total:        Rs. {grand_total:,}" if apply_vat else ""
             wa_bill = f"""=================================
 {company_cfg['CompanyName']}
@@ -1187,7 +1291,7 @@ elif active_module == "billing":
 Invoice #: SMH-{row['Booking ID']}
 Bill Date: {nepali_datetime.date.today()} BS / {date.today()} AD
 Client:    {sel_client}
-Events:    {ev_list_str}
+Events:    {ev_list_str}{deliv_wa_line}
 ---------------------------------
 Package Subtotal:   Rs. {base_total:,}{vat_line_wa}
 Advance Paid:       Rs. {int(row['Advance']):,} ({row['Adv Method']})
@@ -1221,7 +1325,7 @@ Thank you for choosing {company_cfg['CompanyName']}"""
             </div>
             <p style="margin-top:20px; line-height:1.6;">
                 <strong>Billed To:</strong> {sel_client} ({row.get('Phone', '')})<br>
-                <strong>Events Covered:</strong> {ev_list_str}
+                <strong>Events Covered:</strong> {ev_list_str}{deliv_html_line}
             </p>
             <table style="width:100%; border-collapse:collapse; margin-top:20px;">
                 <tr style="background:#111; color:#D4AF37;"><th style="padding:10px; text-align:left;">Description</th><th style="padding:10px; text-align:right;">Amount (NPR)</th></tr>
@@ -1246,7 +1350,7 @@ Thank you for choosing {company_cfg['CompanyName']}"""
         q_tot = qc3.number_input("Quoted Lump-Sum (NPR)", min_value=0, step=5000)
         q_adv_pct = qc4.selectbox("Booking Advance %", [25, 30, 50, 20])
         q_deliv = qc5.text_input("Delivery Timeline", value="3 to 4 Weeks")
-        q_inc = st.text_area("Included Crew & Deliverables", value="• Lead Photographer & Cinematographer\n• Drone Coverage on Main Day\n• 1 Flush-Mount Premium Album + Pen Drive\n• Cinematic Highlight Film + Full Event Video")
+        q_inc = st.text_area("Included Crew & Deliverables", value="• Lead Photographer & Cinematographer\n• Drone Coverage on Main Day\n• 1 Karizma Album + 2 Premium Photo Frames + Pen Drive\n• Cinematic Highlight Film + Full Event Video")
 
         if st.button("Generate Proposal", icon=":material/auto_awesome:", type="primary"):
             adv_calc = int(q_tot * (q_adv_pct / 100))
