@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 from datetime import date
 import uuid
+import time
 import urllib.parse
 import nepali_datetime
 import plotly.express as px
@@ -15,1213 +16,164 @@ is_mobile = any(x in user_agent for x in ["Mobile", "Android", "iPhone", "iPad"]
 
 st.set_page_config(
     page_title="Sarangi Media House Pvt. Ltd. | Studio OS v2",
-    page_icon="🎥",
+    page_icon=":material/movie_filter:",
     layout="wide",
     initial_sidebar_state="collapsed" if is_mobile else "expanded"
 )
 
 # ==========================================
-# 2. LUXURY DARK & GOLD STUDIO UI (CUSTOM CSS)
+# 2. LUXURY OBSIDIAN & CHAMPAGNE-GOLD STUDIO UI
 # ==========================================
 st.markdown("""
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        font-variant-numeric: tabular-nums;
+    }
+
     .stApp {
-        background-color: #0B0D12;
+        background: radial-gradient(circle at top right, #161B26 0%, #0B0C10 58%);
         color: #F3F4F6;
     }
-    h1, h2, h3, h4 {
+
+    h1, h2 {
+        font-family: 'Playfair Display', Georgia, serif !important;
         color: #F9FAFB !important;
         font-weight: 700 !important;
-        letter-spacing: -0.02em;
+        letter-spacing: 0.01em;
     }
+
+    h3, h4 {
+        color: #F9FAFB !important;
+        font-weight: 600 !important;
+        letter-spacing: -0.01em;
+    }
+
+    /* Executive Brand Header */
     .brand-header {
-        background: linear-gradient(135deg, #141821 0%, #1E2430 100%);
-        border: 1px solid rgba(212, 175, 55, 0.4);
+        background: linear-gradient(135deg, #121620 0%, #191F2D 100%);
+        border: 1px solid rgba(212, 175, 55, 0.35);
         border-radius: 14px;
-        padding: 16px 22px;
-        margin-bottom: 18px;
+        padding: 18px 24px;
+        margin-bottom: 20px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
+        gap: 12px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .brand-title {
+        font-family: 'Playfair Display', Georgia, serif;
+        color: #D4AF37;
+        font-size: 1.45rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        margin: 0;
+        display: flex;
+        align-items: center;
         gap: 10px;
     }
-    .brand-title {
-        color: #D4AF37;
-        font-size: 1.4rem;
-        font-weight: 800;
-        letter-spacing: 0.05em;
-        margin: 0;
-    }
+
     .brand-subtitle {
         color: #9CA3AF;
         font-size: 0.82rem;
-        margin: 2px 0 0 0;
+        margin: 4px 0 0 0;
+        letter-spacing: 0.02em;
     }
+
     .badge-gold {
-        background: rgba(212, 175, 55, 0.16);
-        color: #D4AF37;
-        padding: 5px 12px;
-        border-radius: 20px;
-        font-size: 0.78rem;
+        background: rgba(212, 175, 55, 0.14);
+        color: #E5C158;
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 0.74rem;
         font-weight: 600;
-        border: 1px solid rgba(212, 175, 55, 0.45);
+        letter-spacing: 0.1em;
+        border: 1px solid rgba(212, 175, 55, 0.42);
     }
+
+    /* Metric KPI Cards */
     div[data-testid="stMetric"] {
-        background: linear-gradient(145deg, #131720, #191E2A);
-        border: 1px solid rgba(212, 175, 55, 0.24);
+        background: linear-gradient(145deg, #131722 0%, #0E1118 100%);
+        border: 1px solid rgba(212, 175, 55, 0.22);
         border-radius: 12px;
-        padding: 14px 16px;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        padding: 16px 18px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+        transition: border-color 0.2s ease, transform 0.2s ease;
     }
+
+    div[data-testid="stMetric"]:hover {
+        border-color: rgba(212, 175, 55, 0.5);
+        transform: translateY(-1px);
+    }
+
     div[data-testid="stMetricLabel"] {
         color: #9CA3AF !important;
-        font-size: 0.8rem !important;
+        font-size: 0.75rem !important;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.08em;
+        font-weight: 600 !important;
     }
+
     div[data-testid="stMetricValue"] {
         color: #F9FAFB !important;
         font-weight: 700 !important;
     }
-    .stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #D4AF37 0%, #B89020 100%) !important;
-        color: #0B0D12 !important;
-        font-weight: 700 !important;
+
+    /* Primary Champagne-Gold Buttons */
+    .stButton > button[kind="primary"],
+    .stFormSubmitButton > button[kind="primary"],
+    .stDownloadButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #D4AF37 0%, #B58E22 100%) !important;
+        color: #0B0C10 !important;
+        font-weight: 600 !important;
         border: none !important;
         border-radius: 8px !important;
-        padding: 0.55rem 1.2rem !important;
+        padding: 0.55rem 1.25rem !important;
+        letter-spacing: 0.02em;
         transition: all 0.2s ease;
     }
-    .stButton > button[kind="primary"]:hover {
+
+    .stButton > button[kind="primary"]:hover,
+    .stFormSubmitButton > button[kind="primary"]:hover,
+    .stDownloadButton > button[kind="primary"]:hover {
+        filter: brightness(1.08);
         transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(212, 175, 55, 0.4);
+        box-shadow: 0 4px 14px rgba(212, 175, 55, 0.38);
     }
-    hr {
-        border-color: rgba(212, 175, 55, 0.18) !important;
+
+    /* Secondary Buttons */
+    .stButton > button[kind="secondary"] {
+        background-color: #151924 !important;
+        color: #E5E7EB !important;
+        border: 1px solid rgba(212, 175, 55, 0.28) !important;
+        border-radius: 8px !important;
     }
-    div[data-testid="stExpander"] {
-        background-color: #131720;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px;
+
+    /* Sidebar Navigation Styling */
+    section[data-testid="stSidebar"] {
+        background-color: #0E1117 !important;
+        border-right: 1px solid rgba(212, 175, 55, 0.16);
     }
-    .wa-btn {
-        display: inline-block;
-        background-color: #25D366;
-        color: #0B0D12 !important;
-        font-weight: 700;
-        padding: 7px 14px;
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+        background: transparent;
+        padding: 9px 12px;
         border-radius: 8px;
-        text-decoration: none;
-        font-size: 0.85rem;
+        margin-bottom: 3px;
+        border-left: 3px solid transparent;
+        transition: all 0.18s ease;
     }
-</style>
-""", unsafe_allow_html=True)
 
-# ==========================================
-# 3. DATABASE SCHEMAS & GOOGLE SHEETS ENGINE
-# ==========================================
-conn = st.connection("gsheets", type=GSheetsConnection)
-
-BOOKING_COLS = [
-    'Booking ID', 'Client', 'Phone', 'Lead Source', 'Category',
-    'Primary AD Date', 'Primary BS Date', 'Total', 'Advance', 'Adv Method',
-    'Mid Payment', 'Mid Method', 'Final Payment', 'Final Method',
-    'Status', 'Deliv Raw', 'Deliv Culled', 'Deliv Edited', 'Deliv Highlight',
-    'Deliv FullVideo', 'Deliv Album', 'Deliv Frames', 'Deliv USB', 'Notes'
-]
-
-EVENT_COLS = [
-    'Event ID', 'Booking ID', 'Client', 'Event Name', 'Side',
-    'Venue', 'Report Time', 'BS Date', 'AD Date', 'Event Order', 'Event Status'
-]
-
-TX_COLS = [
-    'Tx ID', 'Booking ID', 'Date', 'BS Date', 'Type', 'Title',
-    'Category', 'Amount', 'Wallet', 'To Wallet', 'Status'
-]
-
-CREW_COLS = [
-    'Assignment ID', 'Booking ID', 'Client', 'Event Date AD',
-    'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status'
-]
-
-SETTINGS_COLS = ['Key', 'Value']
-
-DEFAULT_SETTINGS = {
-    'CompanyName': 'SARANGI MEDIA HOUSE PVT. LTD.',
-    'Address': 'Kathmandu, Nepal',
-    'Phone': '+977-9800000000',
-    'RegNo': 'OCR-REG-PENDING',
-    'PanVatNo': 'PAN-PENDING',
-    'MonthlyTarget': '300000'
-}
-
-DELIV_FIELDS = [
-    ('Deliv Raw', 'Raw Offloaded'),
-    ('Deliv Culled', 'Photos Culled'),
-    ('Deliv Edited', 'Photos Edited'),
-    ('Deliv Highlight', 'Teaser / Highlight'),
-    ('Deliv FullVideo', 'Full Event Video'),
-    ('Deliv Album', 'Flush-Mount Album'),
-    ('Deliv Frames', 'Photo Frames'),
-    ('Deliv USB', 'Pen Drive Delivered')
-]
-
-def load_sheet_safe(worksheet_name, columns):
-    try:
-        data = conn.read(worksheet=worksheet_name, ttl=5)
-        data = data.dropna(how='all')
-        for col in columns:
-            if col not in data.columns:
-                data[col] = None
-        return data[columns], True
-    except Exception:
-        return pd.DataFrame(columns=columns), False
-
-bookings_df, ok_bookings = load_sheet_safe("Bookings", BOOKING_COLS)
-events_df, ok_events = load_sheet_safe("Events", EVENT_COLS)
-tx_df, ok_tx = load_sheet_safe("Transactions", TX_COLS)
-crew_df, ok_crew = load_sheet_safe("Crew", CREW_COLS)
-settings_df, ok_settings = load_sheet_safe("Settings", SETTINGS_COLS)
-
-# Load Company Profile & Target Settings
-company_cfg = DEFAULT_SETTINGS.copy()
-if not settings_df.empty:
-    for _, r in settings_df.iterrows():
-        k = str(r.get('Key', '')).strip()
-        v = str(r.get('Value', '')).strip()
-        if k in company_cfg and v and v.lower() != 'nan':
-            company_cfg[k] = v
-
-# Clean Numeric & Boolean Columns
-if not bookings_df.empty:
-    for col in ['Total', 'Advance', 'Mid Payment', 'Final Payment']:
-        bookings_df[col] = pd.to_numeric(bookings_df[col], errors='coerce').fillna(0)
-    for d_col, _ in DELIV_FIELDS:
-        bookings_df[d_col] = bookings_df[d_col].astype(str).str.lower().isin(['true', '1', 'yes'])
-    bookings_df['Paid'] = bookings_df['Advance'] + bookings_df['Mid Payment'] + bookings_df['Final Payment']
-    bookings_df['Remaining'] = bookings_df['Total'] - bookings_df['Paid']
-    bookings_df['AD_Parsed'] = pd.to_datetime(bookings_df['Primary AD Date'], errors='coerce')
-
-if not tx_df.empty:
-    tx_df['Amount'] = pd.to_numeric(tx_df['Amount'], errors='coerce').fillna(0)
-    tx_df['AD_Parsed'] = pd.to_datetime(tx_df['Date'], errors='coerce')
-
-if not crew_df.empty:
-    crew_df['Fee'] = pd.to_numeric(crew_df['Fee'], errors='coerce').fillna(0)
-    crew_df['Paid Amount'] = pd.to_numeric(crew_df['Paid Amount'], errors='coerce').fillna(0)
-
-# ==========================================
-# 4. SYNCHRONIZED AD / BS DATE PICKER
-# ==========================================
-BS_MONTHS = [
-    "Baishakh", "Jestha", "Ashadh", "Shrawan",
-    "Bhadra", "Ashwin", "Kartik", "Mangsir",
-    "Poush", "Magh", "Falgun", "Chaitra"
-]
-
-def _valid_bs_days(year, month):
-    valid = []
-    for d in range(1, 33):
-        try:
-            nepali_datetime.date(year, month, d)
-            valid.append(d)
-        except ValueError:
-            break
-    return valid
-
-def _sync_bs_from_ad(prefix):
-    ad_val = st.session_state.get(f"{prefix}_ad")
-    if ad_val:
-        bs_val = nepali_datetime.date.from_datetime_date(ad_val)
-        st.session_state[f"{prefix}_bs_year"] = bs_val.year
-        st.session_state[f"{prefix}_bs_month"] = bs_val.month
-        st.session_state[f"{prefix}_bs_day"] = bs_val.day
-
-def _sync_ad_from_bs(prefix):
-    y = st.session_state[f"{prefix}_bs_year"]
-    m = st.session_state[f"{prefix}_bs_month"]
-    days = _valid_bs_days(y, m)
-    d_key = f"{prefix}_bs_day"
-    sel_d = st.session_state.get(d_key, 1)
-    if sel_d not in days:
-        sel_d = min(sel_d, days[-1])
-        st.session_state[d_key] = sel_d
-    st.session_state[f"{prefix}_ad"] = nepali_datetime.date(y, m, sel_d).to_datetime_date()
-
-def ad_bs_picker(label, prefix, default_date=None):
-    ad_key = f"{prefix}_ad"
-    y_key = f"{prefix}_bs_year"
-    m_key = f"{prefix}_bs_month"
-    d_key = f"{prefix}_bs_day"
-
-    if ad_key not in st.session_state:
-        st.session_state[ad_key] = default_date or date.today()
-    if y_key not in st.session_state:
-        init_bs = nepali_datetime.date.from_datetime_date(st.session_state[ad_key])
-        st.session_state[y_key] = init_bs.year
-        st.session_state[m_key] = init_bs.month
-        st.session_state[d_key] = init_bs.day
-
-    st.markdown(f"**{label}**")
-    c1, c2, c3, c4 = st.columns([1.4, 1, 1, 0.8])
-    with c1:
-        st.date_input("AD Date", key=ad_key, on_change=_sync_bs_from_ad, args=(prefix,))
-    avail_days = _valid_bs_days(st.session_state[y_key], st.session_state[m_key])
-    if st.session_state.get(d_key) not in avail_days:
-        st.session_state[d_key] = min(st.session_state.get(d_key, 1), avail_days[-1])
-    with c2:
-        st.selectbox("BS Year", list(range(2075, 2095)), key=y_key, on_change=_sync_ad_from_bs, args=(prefix,))
-    with c3:
-        st.selectbox("BS Month", list(range(1, 13)), format_func=lambda m: BS_MONTHS[m - 1], key=m_key, on_change=_sync_ad_from_bs, args=(prefix,))
-    with c4:
-        st.selectbox("BS Day", avail_days, key=d_key, on_change=_sync_ad_from_bs, args=(prefix,))
-
-    f_ad = st.session_state[ad_key]
-    f_bs = nepali_datetime.date(st.session_state[y_key], st.session_state[m_key], st.session_state[d_key])
-    st.caption(f"📅 {f_ad:%Y-%m-%d} AD  |  {f_bs} BS")
-    return f_ad, str(f_bs)
-
-# ==========================================
-# 5. FINANCIAL & WALLET CALCULATION ENGINE
-# ==========================================
-def calculate_wallet_balance(wallet_name):
-    bal = 0.0
-    if not bookings_df.empty:
-        bal += bookings_df[bookings_df['Adv Method'].astype(str).str.strip() == wallet_name]['Advance'].sum()
-        bal += bookings_df[bookings_df['Mid Method'].astype(str).str.strip() == wallet_name]['Mid Payment'].sum()
-        bal += bookings_df[bookings_df['Final Method'].astype(str).str.strip() == wallet_name]['Final Payment'].sum()
-
-    if not tx_df.empty:
-        bal -= tx_df[(tx_df['Type'] == 'Expense') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-        bal -= tx_df[(tx_df['Type'] == 'Transfer') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-        bal += tx_df[(tx_df['Type'] == 'Transfer') & (tx_df['To Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-        bal -= tx_df[(tx_df['Type'] == 'Lend') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-        bal += tx_df[(tx_df['Type'] == 'Lend') & (tx_df['Status'] == 'Settled') & (tx_df['To Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-        bal += tx_df[(tx_df['Type'] == 'Borrow') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-        bal -= tx_df[(tx_df['Type'] == 'Borrow') & (tx_df['Status'] == 'Settled') & (tx_df['To Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
-
-    if not crew_df.empty:
-        bal -= crew_df[crew_df['Wallet'].astype(str).str.strip() == wallet_name]['Paid Amount'].sum()
-
-    return int(bal)
-
-# ==========================================
-# 6. HEADER & NAVIGATION
-# ==========================================
-st.markdown(f"""
-<div class="brand-header">
-    <div>
-        <p class="brand-title">🎥 {company_cfg['CompanyName']}</p>
-        <p class="brand-subtitle">{company_cfg['Address']} • Reg: {company_cfg['RegNo']} • PAN/VAT: {company_cfg['PanVatNo']}</p>
-    </div>
-    <div>
-        <span class="badge-gold">STUDIO OS v2.0</span>
-    </div>
-</div>
-""", unsafe_allow_html=True)
-
-NAV_ITEMS = [
-    "📊 Command Dashboard",
-    "👤 Client Hub",
-    "📝 New Booking",
-    "👥 Crew & Payouts",
-    "📓 Master Ledger",
-    "💸 Expenses & Transfers",
-    "🧾 Billing & Quotes",
-    "⚙️ Reset & Setup"
-]
-
-if is_mobile:
-    page = st.selectbox("Navigate Module:", NAV_ITEMS, label_visibility="collapsed")
-else:
-    with st.sidebar:
-        try:
-            st.image("Sarangi white logo.png", use_container_width=True)
-        except Exception:
-            pass
-        st.markdown("### STUDIO MENU")
-        page = st.radio("Navigation", NAV_ITEMS, label_visibility="collapsed")
-        st.divider()
-        st.caption(f"📅 Today: {nepali_datetime.date.today()} BS\n({date.today():%Y-%m-%d} AD)")
-
-all_ready = ok_bookings and ok_events and ok_tx and ok_crew and ok_settings
-if not all_ready and page != "⚙️ Reset & Setup":
-    st.warning("⚠️ One or more v2 worksheets (`Bookings`, `Events`, `Transactions`, `Crew`, `Settings`) are not initialized yet. Open **⚙️ Reset & Setup** to initialize your clean v2 database.")
-
-# ==========================================
-# MODULE 1: COMMAND DASHBOARD
-# ==========================================
-if page == "📊 Command Dashboard":
-    cash_bal = calculate_wallet_balance("Cash")
-    bank_bal = calculate_wallet_balance("Bank")
-    esewa_bal = calculate_wallet_balance("eSewa")
-    total_liquid = cash_bal + bank_bal + esewa_bal
-
-    total_receivable = int(bookings_df[bookings_df['Remaining'] > 0]['Remaining'].sum()) if not bookings_df.empty else 0
-    total_exp = int(tx_df[tx_df['Type'] == 'Expense']['Amount'].sum()) if not tx_df.empty else 0
-    total_crew_paid = int(crew_df['Paid Amount'].sum()) if not crew_df.empty else 0
-    total_crew_unpaid = int((crew_df['Fee'] - crew_df['Paid Amount']).clip(lower=0).sum()) if not crew_df.empty else 0
-
-    st.subheader("💰 Financial Overview")
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Total Available Cash", f"Rs. {total_liquid:,}")
-    k2.metric("Pending Client Due", f"Rs. {total_receivable:,}")
-    k3.metric("Unpaid Crew Dues", f"Rs. {total_crew_unpaid:,}")
-    k4.metric("Total Outflows", f"Rs. {total_exp + total_crew_paid:,}")
-
-    st.markdown("#### 🏦 Wallets")
-    w1, w2, w3 = st.columns(3)
-    w1.metric("💵 Cash", f"Rs. {cash_bal:,}")
-    w2.metric("🏛️ Bank", f"Rs. {bank_bal:,}")
-    w3.metric("📱 eSewa", f"Rs. {esewa_bal:,}")
-
-    # Monthly Target Progress Bar
-    st.divider()
-    today = pd.Timestamp('today').normalize()
-    month_start = today.replace(day=1)
-    monthly_target = max(int(float(company_cfg.get('MonthlyTarget', 300000))), 1)
-
-    month_booked = 0
-    if not bookings_df.empty:
-        month_booked = int(bookings_df[bookings_df['AD_Parsed'] >= month_start]['Total'].sum())
-
-    progress_pct = min(month_booked / monthly_target, 1.0)
-    st.subheader("🎯 Monthly Booking Revenue Target")
-    st.progress(progress_pct, text=f"Rs. {month_booked:,} booked this month out of Rs. {monthly_target:,} goal ({int(progress_pct * 100)}%)")
-
-    st.divider()
-    col_left, col_right = st.columns([1.35, 1])
-
-    with col_left:
-        st.subheader("📅 Upcoming Events")
-        if not events_df.empty:
-            ev = events_df.copy()
-            ev['Parsed'] = pd.to_datetime(ev['AD Date'], errors='coerce')
-            upcoming = ev[ev['Parsed'] >= today].sort_values(['Parsed', 'Event Order'])
-            if not upcoming.empty:
-                st.dataframe(
-                    upcoming[['Client', 'Event Name', 'Side', 'Venue', 'BS Date', 'AD Date', 'Event Status']],
-                    hide_index=True,
-                    use_container_width=True
-                )
-            else:
-                st.info("No upcoming shoots scheduled.")
-        else:
-            st.info("No events recorded yet.")
-
-    with col_right:
-        st.subheader("🚨 Overdue Client Balances")
-        if not bookings_df.empty:
-            overdue = bookings_df[(bookings_df['AD_Parsed'] <= today) & (bookings_df['Remaining'] > 0)]
-            if not overdue.empty:
-                st.error(f"{len(overdue)} completed shoot(s) have unpaid balances:")
-                st.dataframe(
-                    overdue[['Client', 'Primary BS Date', 'Total', 'Remaining']],
-                    hide_index=True,
-                    use_container_width=True
-                )
-            else:
-                st.success("✅ Zero overdue client balances.")
-        else:
-            st.info("No bookings yet.")
-
-    # Analytics: Lead Source & Category Charts
-    if not bookings_df.empty:
-        st.divider()
-        ch1, ch2 = st.columns(2)
-        with ch1:
-            st.subheader("📊 Revenue by Category")
-            cat_df = bookings_df.groupby('Category', as_index=False)['Total'].sum()
-            fig1 = px.bar(cat_df, x='Category', y='Total', color='Category',
-                          color_discrete_sequence=['#D4AF37', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B'])
-            fig1.update_layout(paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font_color='#E5E7EB', showlegend=False, height=280)
-            st.plotly_chart(fig1, use_container_width=True)
-        with ch2:
-            st.subheader("📣 Bookings by Lead Source")
-            lead_df = bookings_df.groupby('Lead Source', as_index=False)['Booking ID'].count().rename(columns={'Booking ID': 'Bookings'})
-            fig2 = px.pie(lead_df, names='Lead Source', values='Bookings', hole=0.45,
-                          color_discrete_sequence=['#D4AF37', '#10B981', '#3B82F6', '#F43F5E', '#A855F7'])
-            fig2.update_layout(paper_bgcolor='rgba(0,0,0,0)', font_color='#E5E7EB', height=280)
-            st.plotly_chart(fig2, use_container_width=True)
-
-# ==========================================
-# MODULE 2: DEDICATED CLIENT HUB (1 CLIENT = ALL DATA)
-# ==========================================
-elif page == "👤 Client Hub":
-    st.subheader("👤 Client Profile Hub")
-    st.caption("Select any client to view and manage all their events, payments, crew assignments, deliverables, call sheets, and net profit in one unified view.")
-
-    if bookings_df.empty:
-        st.info("No clients booked yet. Create your first client in **📝 New Booking**.")
-    else:
-        search_q = st.text_input("🔍 Search Client by Name or Phone:", placeholder="Type client name...")
-        filtered_clients = bookings_df.copy()
-        if search_q.strip():
-            mask = (
-                filtered_clients['Client'].astype(str).str.contains(search_q.strip(), case=False, na=False) |
-                filtered_clients['Phone'].astype(str).str.contains(search_q.strip(), case=False, na=False)
-            )
-            filtered_clients = filtered_clients[mask]
-
-        if filtered_clients.empty:
-            st.warning("No matching clients found.")
-        else:
-            client_labels = [
-                f"{r['Client']}  |  {r['Category']}  |  {r['Primary BS Date']} BS (ID: {r['Booking ID']})"
-                for _, r in filtered_clients.iterrows()
-            ]
-            selected_label = st.selectbox("Select Client Profile:", client_labels)
-            sel_idx = client_labels.index(selected_label)
-            client_row = filtered_clients.iloc[sel_idx]
-            b_id = str(client_row['Booking ID']).strip()
-            c_name = str(client_row['Client']).strip()
-            c_phone = str(client_row.get('Phone', '') or '').strip()
-
-            # Related Data Slices
-            c_events = events_df[events_df['Booking ID'].astype(str).str.strip() == b_id].copy() if not events_df.empty else pd.DataFrame(columns=EVENT_COLS)
-            c_crew = crew_df[crew_df['Booking ID'].astype(str).str.strip() == b_id].copy() if not crew_df.empty else pd.DataFrame(columns=CREW_COLS)
-            c_exp = tx_df[(tx_df['Booking ID'].astype(str).str.strip() == b_id) & (tx_df['Type'] == 'Expense')].copy() if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
-
-            # Financial Math for This Client
-            pkg_total = int(client_row['Total'])
-            pkg_paid = int(client_row['Paid'])
-            pkg_due = int(client_row['Remaining'])
-            crew_total_fee = int(c_crew['Fee'].sum()) if not c_crew.empty else 0
-            direct_exp_total = int(c_exp['Amount'].sum()) if not c_exp.empty else 0
-            net_profit = pkg_total - (crew_total_fee + direct_exp_total)
-
-            # Client Header Card + WhatsApp Direct Chat Link
-            clean_digits = "".join(ch for ch in c_phone if ch.isdigit())
-            if clean_digits and not clean_digits.startswith("977") and len(clean_digits) == 10:
-                clean_digits = "977" + clean_digits
-            wa_link_html = f'<a href="https://wa.me/{clean_digits}" target="_blank" class="wa-btn">💬 Chat on WhatsApp</a>' if clean_digits else ""
-
-            st.markdown(f"""
-            <div class="brand-header">
-                <div>
-                    <p class="brand-title">{c_name}</p>
-                    <p class="brand-subtitle">📞 {c_phone or 'No Phone'}  •  🎯 Source: {client_row.get('Lead Source', 'Direct')}  •  🏷️ {client_row['Category']}  •  Status: <b>{client_row['Status']}</b></p>
-                </div>
-                <div>{wa_link_html}</div>
-            </div>
-            """, unsafe_allow_html=True)
-
-            # 4-Metric Financial Strip
-            f1, f2, f3, f4 = st.columns(4)
-            f1.metric("Total Package", f"Rs. {pkg_total:,}")
-            f2.metric("Total Received", f"Rs. {pkg_paid:,}")
-            f3.metric("Remaining Due", f"Rs. {pkg_due:,}")
-            f4.metric("Net Profit", f"Rs. {net_profit:,}")
-
-            st.divider()
-
-            # Sub-tabs inside the Client's Dedicated Page
-            ctab1, ctab2, ctab3, ctab4, ctab5 = st.tabs([
-                "📅 Events & Call Sheet",
-                "💰 Installments & Expenses",
-                "👥 Assigned Crew",
-                "📦 Deliverables Checklist",
-                "🧾 Quick Receipt"
-            ])
-
-            # --- CLIENT TAB 1: ALL EVENTS & CALL SHEET ---
-            with ctab1:
-                st.markdown("#### All Booked Events for This Client")
-                if not c_events.empty:
-                    c_events['Parsed'] = pd.to_datetime(c_events['AD Date'], errors='coerce')
-                    c_events = c_events.sort_values(['Parsed', 'Event Order'])
-                    st.dataframe(
-                        c_events[['Event Name', 'Side', 'Venue', 'Report Time', 'BS Date', 'AD Date', 'Event Status']],
-                        hide_index=True,
-                        use_container_width=True
-                    )
-
-                    # One-Tap WhatsApp Crew Call Sheet Generator
-                    st.markdown("#### 📲 Generate WhatsApp Crew Call Sheet")
-                    ev_options = [f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]
-                    sel_ev_label = st.selectbox("Choose Event for Call Sheet:", ev_options, key="cs_ev_sel")
-                    ev_row = c_events.iloc[ev_options.index(sel_ev_label)]
-
-                    # Filter crew assigned on this date or to this booking
-                    assigned_lines = []
-                    if not c_crew.empty:
-                        for _, cr in c_crew.iterrows():
-                            assigned_lines.append(f"• {cr['Role']}: {cr['Member Name']}")
-                    crew_block = "\n".join(assigned_lines) if assigned_lines else "• Crew TBD"
-
-                    call_sheet = f"""🎬 *CREW CALL SHEET — {company_cfg['CompanyName']}*
----------------------------------
-*Client:* {c_name} ({c_phone or 'N/A'})
-*Event:* {ev_row['Event Name']} ({ev_row['Side']})
-*Date:* {ev_row['BS Date']} BS / {ev_row['AD Date']} AD
-*Reporting Time:* {ev_row.get('Report Time') or 'As scheduled'}
-*Venue:* {ev_row.get('Venue') or 'Confirm with Lead'}
----------------------------------
-*ASSIGNED TEAM:*
-{crew_block}
----------------------------------
-*Notes:* {client_row.get('Notes') or 'Carry dual formatted cards & charged batteries.'}"""
-                    st.text_area("Copy & Forward to Crew WhatsApp Group:", value=call_sheet, height=250)
-                else:
-                    st.info("No sub-events logged for this client yet.")
-
-                # Add Another Event Directly to This Client
-                with st.expander("➕ Add Another Event / Shoot Day to This Client"):
-                    with st.form("add_sub_event_form", clear_on_submit=True):
-                        ae1, ae2 = st.columns(2)
-                        new_ev_name = ae1.text_input("Event Name *", placeholder="e.g. Reception / Post-Wedding")
-                        new_ev_side = ae2.selectbox("Coverage Side", ["Combined", "Bride Side", "Groom Side", "Corporate"])
-                        ae3, ae4 = st.columns(2)
-                        new_ev_venue = ae3.text_input("Venue", placeholder="e.g. Gokarna Forest Resort")
-                        new_ev_time = ae4.text_input("Reporting Time", value="08:00 AM")
-                        new_ev_ad, new_ev_bs = ad_bs_picker("Event Date", f"hub_add_ev_{b_id}")
-
-                        if st.form_submit_button("💾 Add Event to Client", type="primary", use_container_width=True):
-                            if new_ev_name.strip():
-                                next_ord = len(c_events) + 1
-                                add_ev = pd.DataFrame([{
-                                    'Event ID': str(uuid.uuid4())[:8].upper(),
-                                    'Booking ID': b_id,
-                                    'Client': c_name,
-                                    'Event Name': new_ev_name.strip(),
-                                    'Side': new_ev_side,
-                                    'Venue': new_ev_venue.strip(),
-                                    'Report Time': new_ev_time.strip(),
-                                    'BS Date': new_ev_bs,
-                                    'AD Date': str(new_ev_ad),
-                                    'Event Order': next_ord,
-                                    'Event Status': 'Scheduled'
-                                }])
-                                clean_e = events_df[EVENT_COLS] if not events_df.empty else pd.DataFrame(columns=EVENT_COLS)
-                                conn.update(worksheet="Events", data=pd.concat([clean_e, add_ev], ignore_index=True))
-                                st.cache_data.clear()
-                                st.success("Added event to client profile!")
-                                st.rerun()
-
-            # --- CLIENT TAB 2: INSTALLMENTS & DIRECT EXPENSES ---
-            with ctab2:
-                st.markdown("#### 💵 Record / Update Client Payments")
-                with st.form("client_pay_form"):
-                    pc1, pc2 = st.columns(2)
-                    upd_adv = pc1.number_input("Booking Advance (NPR)", min_value=0, value=int(client_row['Advance']), step=1000)
-                    upd_adv_m = pc2.selectbox("Advance Wallet", ["Bank", "Cash", "eSewa"], index=["Bank", "Cash", "eSewa"].index(str(client_row['Adv Method'])) if str(client_row['Adv Method']) in ["Bank", "Cash", "eSewa"] else 0)
-
-                    pc3, pc4 = st.columns(2)
-                    upd_mid = pc3.number_input("Mid Payment (NPR)", min_value=0, value=int(client_row['Mid Payment']), step=1000)
-                    upd_mid_m = pc4.selectbox("Mid Wallet", ["Bank", "Cash", "eSewa"], index=["Bank", "Cash", "eSewa"].index(str(client_row['Mid Method'])) if str(client_row['Mid Method']) in ["Bank", "Cash", "eSewa"] else 0)
-
-                    pc5, pc6 = st.columns(2)
-                    upd_fin = pc5.number_input("Final Payment (NPR)", min_value=0, value=int(client_row['Final Payment']), step=1000)
-                    upd_fin_m = pc6.selectbox("Final Wallet", ["Bank", "Cash", "eSewa"], index=["Bank", "Cash", "eSewa"].index(str(client_row['Final Method'])) if str(client_row['Final Method']) in ["Bank", "Cash", "eSewa"] else 0)
-
-                    upd_status = st.selectbox("Overall Booking Status", ["Booked", "Shooting", "Editing", "Completed", "Delivered"],
-                                              index=["Booked", "Shooting", "Editing", "Completed", "Delivered"].index(str(client_row['Status'])) if str(client_row['Status']) in ["Booked", "Shooting", "Editing", "Completed", "Delivered"] else 0)
-
-                    if st.form_submit_button("💾 Update Client Payments & Status", type="primary", use_container_width=True):
-                        upd_b = bookings_df[BOOKING_COLS].copy()
-                        idx_mask = upd_b['Booking ID'].astype(str).str.strip() == b_id
-                        upd_b.loc[idx_mask, 'Advance'] = upd_adv
-                        upd_b.loc[idx_mask, 'Adv Method'] = upd_adv_m
-                        upd_b.loc[idx_mask, 'Mid Payment'] = upd_mid
-                        upd_b.loc[idx_mask, 'Mid Method'] = upd_mid_m
-                        upd_b.loc[idx_mask, 'Final Payment'] = upd_fin
-                        upd_b.loc[idx_mask, 'Final Method'] = upd_fin_m
-                        upd_b.loc[idx_mask, 'Status'] = upd_status
-                        conn.update(worksheet="Bookings", data=upd_b)
-                        st.cache_data.clear()
-                        st.success("Client payment records updated!")
-                        st.rerun()
-
-                st.divider()
-                st.markdown("#### 🧾 Direct Client Expenses (Albums, Frames, Travel)")
-                if not c_exp.empty:
-                    st.dataframe(c_exp[['BS Date', 'Date', 'Title', 'Category', 'Amount', 'Wallet']], hide_index=True, use_container_width=True)
-                else:
-                    st.caption("No direct print/travel expenses logged for this client yet.")
-
-            # --- CLIENT TAB 3: ASSIGNED CREW & CONFLICT DETECTOR ---
-            with ctab3:
-                st.markdown("#### 👥 Freelance Crew Assigned to This Client")
-                if not c_crew.empty:
-                    st.dataframe(c_crew[['Event Date AD', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']], hide_index=True, use_container_width=True)
-                else:
-                    st.info("No crew assigned to this client yet.")
-
-                with st.form("hub_assign_crew", clear_on_submit=True):
-                    st.markdown("**Assign Freelancer**")
-                    ac1, ac2, ac3 = st.columns(3)
-                    cr_name = ac1.text_input("Freelancer Name *")
-                    cr_role = ac2.selectbox("Role", ["Lead Photographer", "Candid Photographer", "Cinematographer", "Drone Pilot", "Video Editor", "Photo Editor", "Assistant"])
-                    ev_dates_avail = c_events['AD Date'].tolist() if not c_events.empty else [str(client_row['Primary AD Date'])]
-                    cr_date = ac3.selectbox("Shoot Date (AD)", ev_dates_avail)
-
-                    ac4, ac5, ac6 = st.columns(3)
-                    cr_fee = ac4.number_input("Agreed Fee (NPR)", min_value=0, step=500)
-                    cr_paid = ac5.number_input("Paid Now (NPR)", min_value=0, step=500)
-                    cr_wallet = ac6.selectbox("Paid From", ["Cash", "Bank", "eSewa"])
-
-                    if st.form_submit_button("➕ Assign Crew Member", type="primary", use_container_width=True):
-                        if cr_name.strip():
-                            # Check Double-Booking Conflict on the same AD Date
-                            conflict_warn = False
-                            if not crew_df.empty:
-                                same_day = crew_df[
-                                    (crew_df['Member Name'].astype(str).str.strip().str.lower() == cr_name.strip().lower()) &
-                                    (crew_df['Event Date AD'].astype(str).str.strip() == str(cr_date).strip()) &
-                                    (crew_df['Booking ID'].astype(str).str.strip() != b_id)
-                                ]
-                                if not same_day.empty:
-                                    conflict_warn = True
-                                    other_client = same_day.iloc[0]['Client']
-                                    st.warning(f"⚠️ Conflict Alert: **{cr_name.strip()}** is already booked on `{cr_date}` for **{other_client}**! Assignment saved anyway—please verify schedule.")
-
-                            p_stat = "Paid" if cr_paid >= cr_fee and cr_fee > 0 else ("Partial" if cr_paid > 0 else "Unpaid")
-                            new_cr = pd.DataFrame([{
-                                'Assignment ID': str(uuid.uuid4())[:8].upper(),
-                                'Booking ID': b_id,
-                                'Client': c_name,
-                                'Event Date AD': str(cr_date),
-                                'Member Name': cr_name.strip(),
-                                'Role': cr_role,
-                                'Fee': cr_fee,
-                                'Paid Amount': cr_paid,
-                                'Wallet': cr_wallet,
-                                'Payment Status': p_stat
-                            }])
-                            clean_c = crew_df[CREW_COLS] if not crew_df.empty else pd.DataFrame(columns=CREW_COLS)
-                            conn.update(worksheet="Crew", data=pd.concat([clean_c, new_cr], ignore_index=True))
-                            st.cache_data.clear()
-                            if not conflict_warn:
-                                st.success(f"Assigned {cr_name.strip()}!")
-                                st.rerun()
-
-            # --- CLIENT TAB 4: ITEMIZED DELIVERABLES CHECKLIST ---
-            with ctab4:
-                st.markdown("#### 📦 Post-Production & Deliverables Progress")
-                chk_vals = {}
-                d_col1, d_col2 = st.columns(2)
-                for idx, (col_key, label_txt) in enumerate(DELIV_FIELDS):
-                    target_col = d_col1 if idx % 2 == 0 else d_col2
-                    chk_vals[col_key] = target_col.checkbox(label_txt, value=bool(client_row[col_key]), key=f"deliv_{b_id}_{col_key}")
-
-                done_count = sum(1 for v in chk_vals.values() if v)
-                st.progress(done_count / len(DELIV_FIELDS), text=f"{done_count} of {len(DELIV_FIELDS)} deliverables completed")
-
-                if st.button("💾 Save Deliverables Checklist", type="primary", use_container_width=True):
-                    upd_b = bookings_df[BOOKING_COLS].copy()
-                    idx_mask = upd_b['Booking ID'].astype(str).str.strip() == b_id
-                    for col_key, val in chk_vals.items():
-                        upd_b.loc[idx_mask, col_key] = val
-                    if done_count == len(DELIV_FIELDS):
-                        upd_b.loc[idx_mask, 'Status'] = 'Delivered'
-                    conn.update(worksheet="Bookings", data=upd_b)
-                    st.cache_data.clear()
-                    st.success("Deliverables checklist saved!")
-                    st.rerun()
-
-            # --- CLIENT TAB 5: QUICK RECEIPT ---
-            with ctab5:
-                ev_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]) if not c_events.empty else client_row['Primary BS Date']
-                quick_bill = f"""=================================
-🎥 {company_cfg['CompanyName']}
-=================================
-Receipt #: SMH-{b_id}
-Date:      {nepali_datetime.date.today()} BS / {date.today()} AD
-Client:    {c_name}
-Events:    {ev_str}
----------------------------------
-Total Package:     Rs. {pkg_total:,}
-Advance Paid:      Rs. {int(client_row['Advance']):,} ({client_row['Adv Method']})
-Mid Paid:          Rs. {int(client_row['Mid Payment']):,}
-Final Paid:        Rs. {int(client_row['Final Payment']):,}
----------------------------------
-TOTAL RECEIVED:    Rs. {pkg_paid:,}
-REMAINING DUE:     Rs. {pkg_due:,}
-=================================
-Thank you for trusting Sarangi Media House 🙏"""
-                st.text_area("Copy Receipt for WhatsApp:", value=quick_bill, height=280)
-
-# ==========================================
-# MODULE 3: NEW MULTI-DAY BOOKING
-# ==========================================
-elif page == "📝 New Booking":
-    st.subheader("📝 Create New Multi-Day Client Booking")
-
-    def auto_calc_advance():
-        if "nb_total" in st.session_state:
-            st.session_state.nb_adv = int(st.session_state.nb_total * 0.25)
-
-    c1, c2, c3, c4 = st.columns([2, 1.3, 1, 1])
-    client_name = c1.text_input("Client / Couple Name *", placeholder="e.g. Aarav & Sita")
-    client_phone = c2.text_input("Client Phone / WhatsApp", placeholder="e.g. 9841000000")
-    category = c3.selectbox("Category", ["Wedding", "Pre-Wedding", "Commercial", "Event", "Portrait", "Music Video"])
-    lead_src = c4.selectbox("Lead Source", ["Instagram", "TikTok", "Referral", "Facebook", "Repeat Client", "Walk-In"])
-
-    m1, m2, m3 = st.columns(3)
-    total_amt = m1.number_input("Total Package Amount (NPR)", min_value=0, step=5000, key="nb_total", on_change=auto_calc_advance)
-    adv_amt = m2.number_input("Booking Advance (25%)", min_value=0, step=1000, key="nb_adv")
-    adv_wallet = m3.selectbox("Advance Wallet", ["Bank", "Cash", "eSewa"])
-
-    notes = st.text_area("Package Inclusions & Notes", placeholder="e.g. Bride + Groom combined coverage, drone on wedding day, 1 Flush-Mount Album + Highlight + Full Video.")
-
-    st.divider()
-    st.markdown("### 📅 Multi-Day Event Schedule")
-    num_events = st.number_input("Number of Shoot Events for This Client", min_value=1, max_value=8, value=1)
-
-    event_entries = []
-    for i in range(1, int(num_events) + 1):
-        with st.expander(f"Event #{i} Details", expanded=(i == 1)):
-            ec1, ec2, ec3, ec4 = st.columns([1.5, 1, 1.5, 1])
-            default_ev = "Main Wedding" if i == 1 else ""
-            ev_name = ec1.text_input(f"Event {i} Name *", value=default_ev, placeholder="e.g. Haldi / Mehndi / Reception", key=f"ev_name_{i}")
-            ev_side = ec2.selectbox("Coverage Side", ["Combined", "Bride Side", "Groom Side", "Corporate"], key=f"ev_side_{i}")
-            ev_venue = ec3.text_input("Venue / Location", placeholder="e.g. Hyatt Regency, Kathmandu", key=f"ev_venue_{i}")
-            ev_time = ec4.text_input("Report Time", value="08:00 AM", key=f"ev_time_{i}")
-            ev_ad, ev_bs = ad_bs_picker(f"Event {i} Date", f"nb_ev_{i}")
-            event_entries.append((ev_name, ev_side, ev_venue, ev_time, ev_ad, ev_bs))
-
-    if st.button("💾 Save Client Booking", type="primary", use_container_width=True):
-        if not client_name.strip():
-            st.error("Please enter the Client Name.")
-        elif any(not e[0].strip() for e in event_entries):
-            st.error("Please fill in the Event Name for every event slot.")
-        else:
-            b_id = str(uuid.uuid4())[:8].upper()
-            first_ad, first_bs = event_entries[0][4], event_entries[0][5]
-
-            new_booking = pd.DataFrame([{
-                'Booking ID': b_id,
-                'Client': client_name.strip(),
-                'Phone': client_phone.strip(),
-                'Lead Source': lead_src,
-                'Category': category,
-                'Primary AD Date': str(first_ad),
-                'Primary BS Date': first_bs,
-                'Total': total_amt,
-                'Advance': adv_amt,
-                'Adv Method': adv_wallet,
-                'Mid Payment': 0,
-                'Mid Method': adv_wallet,
-                'Final Payment': 0,
-                'Final Method': adv_wallet,
-                'Status': 'Booked',
-                'Deliv Raw': False,
-                'Deliv Culled': False,
-                'Deliv Edited': False,
-                'Deliv Highlight': False,
-                'Deliv FullVideo': False,
-                'Deliv Album': False,
-                'Deliv Frames': False,
-                'Deliv USB': False,
-                'Notes': notes
-            }])
-
-            new_events = pd.DataFrame([
-                {
-                    'Event ID': str(uuid.uuid4())[:8].upper(),
-                    'Booking ID': b_id,
-                    'Client': client_name.strip(),
-                    'Event Name': e[0].strip(),
-                    'Side': e[1],
-                    'Venue': e[2].strip(),
-                    'Report Time': e[3].strip(),
-                    'BS Date': e[5],
-                    'AD Date': str(e[4]),
-                    'Event Order': idx,
-                    'Event Status': 'Scheduled'
-                }
-                for idx, e in enumerate(event_entries, start=1)
-            ])
-
-            clean_b = bookings_df[BOOKING_COLS] if not bookings_df.empty else pd.DataFrame(columns=BOOKING_COLS)
-            clean_e = events_df[EVENT_COLS] if not events_df.empty else pd.DataFrame(columns=EVENT_COLS)
-
-            conn.update(worksheet="Bookings", data=pd.concat([clean_b, new_booking], ignore_index=True))
-            conn.update(worksheet="Events", data=pd.concat([clean_e, new_events], ignore_index=True))
-            st.cache_data.clear()
-            st.success(f"✅ Client **{client_name.strip()}** saved! Open **👤 Client Hub** to manage all {len(event_entries)} event(s) under their profile.")
-            st.rerun()
-
-# ==========================================
-# MODULE 4: CREW DIRECTORY & UNPAID PAYOUTS
-# ==========================================
-elif page == "👥 Crew & Payouts":
-    st.subheader("👥 Freelance Crew Summary & Pending Payouts")
-
-    if crew_df.empty:
-        st.info("No freelance crew assignments yet. Assign crew inside any client's page in **👤 Client Hub**.")
-    else:
-        crew_df['Due'] = (crew_df['Fee'] - crew_df['Paid Amount']).clip(lower=0)
-        summary = crew_df.groupby('Member Name', as_index=False).agg(
-            Shoots=('Assignment ID', 'count'),
-            Total_Fee=('Fee', 'sum'),
-            Total_Paid=('Paid Amount', 'sum'),
-            Pending_Due=('Due', 'sum')
-        )
-        st.markdown("#### 💳 Freelancer Balance Sheet")
-        st.dataframe(summary, hide_index=True, use_container_width=True)
-
-        st.divider()
-        st.markdown("#### 📋 All Crew Assignments (Edit Payouts Inline)")
-        ed_crew = st.data_editor(
-            crew_df[CREW_COLS],
-            use_container_width=True,
-            hide_index=True,
-            disabled=['Assignment ID', 'Booking ID'],
-            column_config={
-                "Wallet": st.column_config.SelectboxColumn(options=["Cash", "Bank", "eSewa"]),
-                "Payment Status": st.column_config.SelectboxColumn(options=["Unpaid", "Partial", "Paid"])
-            }
-        )
-        if st.button("💾 Save Crew Payout Changes", type="primary"):
-            conn.update(worksheet="Crew", data=ed_crew)
-            st.cache_data.clear()
-            st.success("Crew payouts saved!")
-            st.rerun()
-
-# ==========================================
-# MODULE 5: MASTER LEDGER
-# ==========================================
-elif page == "📓 Master Ledger":
-    st.subheader("📓 Master Studio Ledger")
-    t1, t2, t3 = st.tabs(["📸 Client Bookings", "📅 All Events", "💸 Studio Transactions"])
-
-    with t1:
-        if not bookings_df.empty:
-            ed_b = st.data_editor(
-                bookings_df[BOOKING_COLS],
-                use_container_width=True,
-                hide_index=True,
-                disabled=['Booking ID'],
-                column_config={
-                    "Status": st.column_config.SelectboxColumn(options=["Booked", "Shooting", "Editing", "Completed", "Delivered"]),
-                    "Adv Method": st.column_config.SelectboxColumn(options=["Cash", "Bank", "eSewa"]),
-                    "Mid Method": st.column_config.SelectboxColumn(options=["Cash", "Bank", "eSewa"]),
-                    "Final Method": st.column_config.SelectboxColumn(options=["Cash", "Bank", "eSewa"])
-                }
-            )
-            if st.button("💾 Save Bookings Ledger", type="primary"):
-                conn.update(worksheet="Bookings", data=ed_b)
-                st.cache_data.clear()
-                st.success("Bookings ledger updated!")
-                st.rerun()
-
-    with t2:
-        if not events_df.empty:
-            ed_e = st.data_editor(
-                events_df[EVENT_COLS],
-                use_container_width=True,
-                hide_index=True,
-                disabled=['Event ID', 'Booking ID'],
-                column_config={
-                    "Event Status": st.column_config.SelectboxColumn(options=["Scheduled", "Completed", "Postponed", "Cancelled"])
-                }
-            )
-            if st.button("💾 Save Events Ledger", type="primary"):
-                conn.update(worksheet="Events", data=ed_e)
-                st.cache_data.clear()
-                st.success("Events ledger updated!")
-                st.rerun()
-
-    with t3:
-        if not tx_df.empty:
-            ed_t = st.data_editor(
-                tx_df[TX_COLS],
-                use_container_width=True,
-                hide_index=True,
-                disabled=['Tx ID'],
-                column_config={
-                    "Status": st.column_config.SelectboxColumn(options=["Completed", "Pending", "Settled"])
-                }
-            )
-            if st.button("💾 Save Transactions Ledger", type="primary"):
-                conn.update(worksheet="Transactions", data=ed_t)
-                st.cache_data.clear()
-                st.success("Transactions ledger updated!")
-                st.rerun()
-
-# ==========================================
-# MODULE 6: EXPENSES, TRANSFERS & LOANS
-# ==========================================
-elif page == "💸 Expenses & Transfers":
-    st.subheader("💸 Record Expense, Wallet Transfer or Loan")
-    action_type = st.radio("Select Action:", ["Studio / Client Expense", "Wallet Transfer", "Lend / Borrow"], horizontal=True)
-    tx_ad, tx_bs = ad_bs_picker("Transaction Date", "tx_main")
-
-    if action_type == "Studio / Client Expense":
-        with st.form("exp_form", clear_on_submit=True):
-            c1, c2 = st.columns(2)
-            ex_title = c1.text_input("Expense Description *", placeholder="e.g. Flush-Mount Album & Box Printing")
-            ex_amt = c2.number_input("Amount (NPR) *", min_value=1, step=100)
-            c3, c4, c5 = st.columns(3)
-            ex_cat = c3.selectbox("Category", ["Album & Print", "Gear & Tech", "Travel & Fuel", "Office Rent & Bills", "Marketing", "Meals", "General"])
-            ex_wallet = c4.selectbox("Paid From", ["Cash", "Bank", "eSewa"])
-            client_opts = ["General Studio"] + (bookings_df['Client'].tolist() if not bookings_df.empty else [])
-            linked_client = c5.selectbox("Link to Client (Deducts from Client Profit)", client_opts)
-
-            if st.form_submit_button("💾 Save Expense", type="primary", use_container_width=True):
-                if ex_title.strip():
-                    linked_id = ""
-                    if linked_client != "General Studio" and not bookings_df.empty:
-                        linked_id = str(bookings_df[bookings_df['Client'] == linked_client].iloc[0]['Booking ID']).strip()
-
-                    new_tx = pd.DataFrame([{
-                        'Tx ID': str(uuid.uuid4())[:8].upper(),
-                        'Booking ID': linked_id,
-                        'Date': str(tx_ad),
-                        'BS Date': tx_bs,
-                        'Type': 'Expense',
-                        'Title': ex_title.strip(),
-                        'Category': ex_cat,
-                        'Amount': ex_amt,
-                        'Wallet': ex_wallet,
-                        'To Wallet': '',
-                        'Status': 'Completed'
-                    }])
-                    clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
-                    conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
-                    st.cache_data.clear()
-                    st.success("Expense recorded!")
-                    st.rerun()
-
-    elif action_type == "Wallet Transfer":
-        with st.form("tr_form", clear_on_submit=True):
-            c1, c2, c3 = st.columns(3)
-            tr_from = c1.selectbox("From Wallet", ["Cash", "Bank", "eSewa"])
-            tr_to = c2.selectbox("To Wallet", ["Bank", "eSewa", "Cash"])
-            tr_amt = c3.number_input("Amount (NPR)", min_value=1, step=500)
-            if st.form_submit_button("🔄 Transfer Funds", type="primary", use_container_width=True):
-                if tr_from == tr_to:
-                    st.error("Source and destination wallets must be different.")
-                else:
-                    new_tx = pd.DataFrame([{
-                        'Tx ID': str(uuid.uuid4())[:8].upper(),
-                        'Booking ID': '',
-                        'Date': str(tx_ad),
-                        'BS Date': tx_bs,
-                        'Type': 'Transfer',
-                        'Title': f"{tr_from} → {tr_to}",
-                        'Category': 'Transfer',
-                        'Amount': tr_amt,
-                        'Wallet': tr_from,
-                        'To Wallet': tr_to,
-                        'Status': 'Completed'
-                    }])
-                    clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
-                    conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
-                    st.cache_data.clear()
-                    st.success("Transfer completed!")
-                    st.rerun()
-
-    else:
-        with st.form("ln_form", clear_on_submit=True):
-            c1, c2 = st.columns(2)
-            ln_dir = c1.selectbox("Loan Type", ["Lend (Money Out)", "Borrow (Money In)"])
-            ln_person = c2.text_input("Person / Vendor Name *")
-            c3, c4 = st.columns(2)
-            ln_amt = c3.number_input("Amount (NPR)", min_value=1, step=500)
-            ln_wallet = c4.selectbox("Wallet", ["Cash", "Bank", "eSewa"])
-            if st.form_submit_button("🤝 Save Loan Record", type="primary", use_container_width=True):
-                if ln_person.strip():
-                    l_type = "Lend" if "Lend" in ln_dir else "Borrow"
-                    new_tx = pd.DataFrame([{
-                        'Tx ID': str(uuid.uuid4())[:8].upper(),
-                        'Booking ID': '',
-                        'Date': str(tx_ad),
-                        'BS Date': tx_bs,
-                        'Type': l_type,
-                        'Title': ln_person.strip(),
-                        'Category': 'Loan',
-                        'Amount': ln_amt,
-                        'Wallet': ln_wallet,
-                        'To Wallet': ln_wallet,
-                        'Status': 'Pending'
-                    }])
-                    clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
-                    conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
-                    st.cache_data.clear()
-                    st.success("Loan recorded!")
-                    st.rerun()
-
-# ==========================================
-# MODULE 7: TAX INVOICING & DEAL QUOTATIONS
-# ==========================================
-elif page == "🧾 Billing & Quotes":
-    b_tab1, b_tab2 = st.tabs(["🧾 Client Tax / Payment Invoice", "✍️ Deal Quotation Builder"])
-
-    with b_tab1:
-        if bookings_df.empty:
-            st.info("No bookings available to invoice.")
-        else:
-            sel_client = st.selectbox("Select Client:", bookings_df['Client'].tolist())
-            row = bookings_df[bookings_df['Client'] == sel_client].iloc[0]
-            apply_vat = st.checkbox("Apply 13% Nepal VAT on Invoice (for Corporate / VAT Clients)", value=False)
-
-            base_total = int(row['Total'])
-            vat_amt = int(round(base_total * 0.13)) if apply_vat else 0
-            grand_total = base_total + vat_amt
-            paid = int(row['Paid'])
-            due = grand_total - paid
-
-            b_events = events_df[events_df['Booking ID'].astype(str).str.strip() == str(row['Booking ID']).strip()] if not events_df.empty else pd.DataFrame()
-            ev_list_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in b_events.iterrows()]) if not b_events.empty else row['Primary BS Date']
-
-            vat_line_wa = f"\nVAT (13%):          Rs. {vat_amt:,}\nGrand Total:        Rs. {grand_total:,}" if apply_vat else ""
-            wa_bill = f"""=================================
-🎥 {company_cfg['CompanyName']}
-{company_cfg['Address']} | PAN/VAT: {company_cfg['PanVatNo']}
-=================================
-Invoice #: SMH-{row['Booking ID']}
-Bill Date: {nepali_datetime.date.today()} BS / {date.today()} AD
-Client:    {sel_client}
-Events:    {ev_list_str}
----------------------------------
-Package Subtotal:   Rs. {base_total:,}{vat_line_wa}
-Advance Paid:       Rs. {int(row['Advance']):,} ({row['Adv Method']})
-Mid Paid:           Rs. {int(row['Mid Payment']):,}
-Final Paid:         Rs. {int(row['Final Payment']):,}
----------------------------------
-TOTAL PAID:         Rs. {paid:,}
-REMAINING DUE:      Rs. {due:,}
-=================================
-Thank you for choosing {company_cfg['CompanyName']} 🙏"""
-
-            st.text_area("Copy WhatsApp Invoice:", value=wa_bill, height=320)
-
-            vat_html_row = f"""
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">VAT (13%)</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {vat_amt:,}</td></tr>
-                <tr style="font-weight:bold;"><td style="padding:10px; border-bottom:1px solid #ddd;">Grand Total (Incl. VAT)</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {grand_total:,}</td></tr>
-            """ if apply_vat else ""
-
-            html_invoice = f"""
-            <html><body style="font-family:Arial,sans-serif; padding:40px; color:#111; max-width:800px; margin:auto;">
-            <div style="border-bottom:3px solid #D4AF37; padding-bottom:15px; display:flex; justify-content:space-between;">
-                <div>
-                    <h2 style="margin:0; color:#111;">{company_cfg['CompanyName']}</h2>
-                    <p style="margin:4px 0; color:#555; font-size:0.9rem;">{company_cfg['Address']} | Tel: {company_cfg['Phone']}<br>Reg No: {company_cfg['RegNo']} | PAN/VAT No: {company_cfg['PanVatNo']}</p>
-                </div>
-                <div style="text-align:right;">
-                    <strong style="font-size:1.1rem;">{'TAX INVOICE' if apply_vat else 'PAYMENT RECEIPT'}</strong><br>
-                    #SMH-{row['Booking ID']}<br>
-                    Date: {nepali_datetime.date.today()} BS ({date.today()} AD)
-                </div>
-            </div>
-            <p style="margin-top:20px; line-height:1.6;">
-                <strong>Billed To:</strong> {sel_client} ({row.get('Phone', '')})<br>
-                <strong>Events Covered:</strong> {ev_list_str}
-            </p>
-            <table style="width:100%; border-collapse:collapse; margin-top:20px;">
-                <tr style="background:#111; color:#D4AF37;"><th style="padding:10px; text-align:left;">Description</th><th style="padding:10px; text-align:right;">Amount (NPR)</th></tr>
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Production Package ({row['Category']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {base_total:,}</td></tr>
-                {vat_html_row}
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Booking Advance ({row['Adv Method']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {int(row['Advance']):,}</td></tr>
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Mid Installment ({row['Mid Method']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {int(row['Mid Payment']):,}</td></tr>
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Final Installment ({row['Final Method']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {int(row['Final Payment']):,}</td></tr>
-                <tr style="font-weight:bold; background:#f4f4f4;"><td style="padding:10px;">Total Paid</td><td style="padding:10px; text-align:right;">Rs. {paid:,}</td></tr>
-                <tr style="font-weight:bold; color:#B91C1C;"><td style="padding:10px;">Remaining Balance Due</td><td style="padding:10px; text-align:right;">Rs. {due:,}</td></tr>
-            </table>
-            <p style="margin-top:50px; font-size:0.85rem; color:#555;">Authorized Signatory & Company Stamp — {company_cfg['CompanyName']}</p>
-            </body></html>
-            """
-            st.download_button("📄 Download Printable Invoice (HTML/PDF)", data=html_invoice, file_name=f"Invoice_{sel_client}.html", mime="text/html", type="primary")
-
-    with b_tab2:
-        qc1, qc2 = st.columns([2, 1])
-        q_name = qc1.text_input("Prospective Client Name")
-        q_pkg = qc2.selectbox("Coverage Scope", ["Full Wedding (Bride + Groom)", "Single Side Wedding", "Pre-Wedding + Wedding", "Commercial / Brand Film", "Custom Event"])
-        qc3, qc4, qc5 = st.columns(3)
-        q_tot = qc3.number_input("Quoted Lump-Sum (NPR)", min_value=0, step=5000)
-        q_adv_pct = qc4.selectbox("Booking Advance %", [25, 30, 50, 20])
-        q_deliv = qc5.text_input("Delivery Timeline", value="3 to 4 Weeks")
-        q_inc = st.text_area("Included Crew & Deliverables", value="• Lead Photographer & Cinematographer\n• Drone Coverage on Main Day\n• 1 Flush-Mount Premium Album + Pen Drive\n• Cinematic Highlight Film + Full Event Video")
-
-        if st.button("✨ Generate Proposal", type="primary"):
-            adv_calc = int(q_tot * (q_adv_pct / 100))
-            prop = f"""=================================
-💼 {company_cfg['CompanyName']}
-       OFFICIAL QUOTATION
-=================================
-Date: {nepali_datetime.date.today()} BS / {date.today()} AD
-Prepared For: {q_name}
-Package: {q_pkg}
----------------------------------
-💰 INVESTMENT:
-Total Package:    Rs. {q_tot:,}
-Booking Advance:  Rs. {adv_calc:,} ({q_adv_pct}%)
----------------------------------
-📦 INCLUSIONS:
-{q_inc}
-
-⏱️ Delivery: {q_deliv} after final event
-=================================
-Valid for 15 days. Confirm via advance to lock dates 🙏"""
-            st.text_area("Copy Quotation for WhatsApp:", value=prop, height=320)
-
-# ==========================================
-# ==========================================
-# ==========================================
-# MODULE 8: COMPANY SETTINGS & CLEAN-SLATE RESET
-# ==========================================
-elif page == "⚙️ Reset & Setup":
-    st.subheader("🏢 Company Profile & Invoice Header Settings")
-    with st.form("company_settings_form"):
-        sc1, sc2 = st.columns(2)
-        s_name = sc1.text_input("Registered Company Name", value=company_cfg['CompanyName'])
-        s_addr = sc2.text_input("Office Address", value=company_cfg['Address'])
-        sc3, sc4, sc5 = st.columns(3)
-        s_reg = sc3.text_input("OCR Registration No.", value=company_cfg['RegNo'])
-        s_pan = sc4.text_input("PAN / VAT Number", value=company_cfg['PanVatNo'])
-        s_phone = sc5.text_input("Studio Contact Phone", value=company_cfg['Phone'])
-        s_goal = st.number_input("Monthly Revenue Target (NPR)", min_value=10000, value=int(float(company_cfg['MonthlyTarget'])), step=25000)
-
-        if st.form_submit_button("💾 Save Company Settings", type="primary", use_container_width=True):
-            new_settings = pd.DataFrame([
-                {'Key': 'CompanyName', 'Value': s_name.strip()},
-                {'Key': 'Address', 'Value': s_addr.strip()},
-                {'Key': 'RegNo', 'Value': s_reg.strip()},
-                {'Key': 'PanVatNo', 'Value': s_pan.strip()},
-                {'Key': 'Phone', 'Value': s_phone.strip()},
-                {'Key': 'MonthlyTarget', 'Value': str(int(s_goal))}
-            ])
-            try:
-                conn.update(worksheet="Settings", data=new_settings)
-                st.cache_data.clear()
-                st.success("✅ Company details & monthly target updated!")
-                st.rerun()
-            except Exception:
-                conn.create(worksheet="Settings", data=new_settings)
-                st.cache_data.clear()
-                st.success("✅ Settings tab created and saved!")
-                st.rerun()
-
-    st.divider()
-    st.subheader("🔥 Clean-Slate Database Reset & Auto-Initializer")
-    st.info("Ensure your Google Sheet has **5 tabs** named exactly: `Bookings`, `Events`, `Transactions`, `Crew`, and `Settings`.")
-
-    confirm_wipe = st.checkbox("I confirm I want to wipe all existing records in Bookings, Events, Transactions, and Crew to start fresh.")
-    if st.button("🚀 Reset All Data & Initialize Clean v2 Tables", type="primary", disabled=not confirm_wipe):
-        try:
-            st.cache_data.clear()
-            conn.reset()
-            tables = {
-                "Bookings": pd.DataFrame(columns=BOOKING_COLS),
-                "Events": pd.DataFrame(columns=EVENT_COLS),
-                "Transactions": pd.DataFrame(columns=TX_COLS),
-                "Crew": pd.DataFrame(columns=CREW_COLS),
-                "Settings": pd.DataFrame([{'Key': k, 'Value': v} for k, v in company_cfg.items()])
-            }
-            for sheet_name, df_init in tables.items():
-                try:
-                    conn.update(worksheet=sheet_name, data=df_init)
-                except Exception:
-                    conn.create(worksheet=sheet_name, data=df_init)
-
-            st.cache_data.clear()
-            st.success("✅ Clean-slate reset complete! All 5 tables are initialized and ready.")
-            st.rerun()
-        except Exception as e:
-            st.error(f"Write failed: {type(e).__name__} — {e}")
-            st.error(f"Write failed on worksheet: {type(e).__name__} — {e}")
-            st.error(f"Could not write to one of the tabs. Verify all 5 worksheet names (`Bookings`, `Events`, `Transactions`, `Crew`, `Settings`) exist in your Google Sheet. Error: {e}")
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+        background: rgba(212, 175, 55, 0.08);
+    }
+
+    section[data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"] {
+        background: rgba(212, 175, 55, 0.14);
+        border-left: 3px solid #D4AF37;
+    }
