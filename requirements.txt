@@ -3,3 +3,4 @@ st-gsheets-connection
 pandas
 nepali-datetime
 plotly
+streamlit-option-menu
