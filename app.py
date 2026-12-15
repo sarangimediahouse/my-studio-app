@@ -1161,6 +1161,7 @@ Valid for 15 days. Confirm via advance to lock dates 🙏"""
 
 # ==========================================
 # ==========================================
+# ==========================================
 # MODULE 8: COMPANY SETTINGS & CLEAN-SLATE RESET
 # ==========================================
 elif page == "⚙️ Reset & Setup":
@@ -1189,8 +1190,11 @@ elif page == "⚙️ Reset & Setup":
                 st.cache_data.clear()
                 st.success("✅ Company details & monthly target updated!")
                 st.rerun()
-            except Exception as e:
-                st.error(f"Create a tab named `Settings` in your Google Sheet first. Error: {e}")
+            except Exception:
+                conn.create(worksheet="Settings", data=new_settings)
+                st.cache_data.clear()
+                st.success("✅ Settings tab created and saved!")
+                st.rerun()
 
     st.divider()
     st.subheader("🔥 Clean-Slate Database Reset & Auto-Initializer")
@@ -1200,22 +1204,24 @@ elif page == "⚙️ Reset & Setup":
     if st.button("🚀 Reset All Data & Initialize Clean v2 Tables", type="primary", disabled=not confirm_wipe):
         try:
             st.cache_data.clear()
+            conn.reset()
             tables = {
-                "Bookings": BOOKING_COLS,
-                "Events": EVENT_COLS,
-                "Transactions": TX_COLS,
-                "Crew": CREW_COLS,
+                "Bookings": pd.DataFrame(columns=BOOKING_COLS),
+                "Events": pd.DataFrame(columns=EVENT_COLS),
+                "Transactions": pd.DataFrame(columns=TX_COLS),
+                "Crew": pd.DataFrame(columns=CREW_COLS),
+                "Settings": pd.DataFrame([{'Key': k, 'Value': v} for k, v in company_cfg.items()])
             }
-            for sheet_name, cols in tables.items():
-                blank_row = pd.DataFrame([{c: "" for c in cols}])
-                conn.update(worksheet=sheet_name, data=blank_row)
-                conn.update(worksheet=sheet_name, data=pd.DataFrame(columns=cols))
+            for sheet_name, df_init in tables.items():
+                try:
+                    conn.update(worksheet=sheet_name, data=df_init)
+                except Exception:
+                    conn.create(worksheet=sheet_name, data=df_init)
 
-            init_settings = pd.DataFrame([{'Key': k, 'Value': v} for k, v in company_cfg.items()])
-            conn.update(worksheet="Settings", data=init_settings)
             st.cache_data.clear()
             st.success("✅ Clean-slate reset complete! All 5 tables are initialized and ready.")
             st.rerun()
         except Exception as e:
+            st.error(f"Write failed: {type(e).__name__} — {e}")
             st.error(f"Write failed on worksheet: {type(e).__name__} — {e}")
             st.error(f"Could not write to one of the tabs. Verify all 5 worksheet names (`Bookings`, `Events`, `Transactions`, `Crew`, `Settings`) exist in your Google Sheet. Error: {e}")
