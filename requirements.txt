@@ -4,3 +4,4 @@ pandas
 nepali-datetime
 plotly
 streamlit-option-menu
+fpdf2
