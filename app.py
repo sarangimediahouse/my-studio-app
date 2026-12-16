@@ -8,6 +8,7 @@ import re
 import urllib.parse
 import nepali_datetime
 import plotly.express as px
+from fpdf import FPDF
 from streamlit_gsheets import GSheetsConnection
 
 # ==========================================
@@ -429,7 +430,6 @@ BOOKING_DELIV_CATALOG = [
 DEFAULT_SAHIT_RECORDS = []
 
 def _normalize_media_url(raw_url, media_type="Photo"):
-    """Converts Google Drive share links into direct embed/stream URLs while preserving YouTube/Vimeo/direct URLs."""
     url = str(raw_url or "").strip()
     if not url:
         return ""
@@ -440,6 +440,139 @@ def _normalize_media_url(raw_url, media_type="Photo"):
             return f"https://lh3.googleusercontent.com/d/{file_id}=w1600"
         return f"https://drive.google.com/uc?export=download&id={file_id}"
     return url
+
+def _pdf_safe_text(val):
+    """Sanitizes text to Latin-1 for standard Helvetica PDF fonts."""
+    s = str(val or "").replace("—", "-").replace("–", "-").replace("•", "-").replace("→", "->")
+    return s.encode("latin-1", errors="replace").decode("latin-1")
+
+def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, apply_vat, base_total, vat_amt, grand_total, paid, due):
+    """Generates an executive A4 PDF invoice and returns raw bytes for st.download_button."""
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.add_page()
+
+    # Top Obsidian & Gold Executive Banner
+    pdf.set_fill_color(15, 19, 28)
+    pdf.rect(0, 0, 210, 42, style="F")
+    pdf.set_fill_color(212, 175, 55)
+    pdf.rect(0, 42, 210, 1.5, style="F")
+
+    # Company Name & Address (Left)
+    pdf.set_xy(14, 10)
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.set_text_color(212, 175, 55)
+    pdf.cell(120, 7, _pdf_safe_text(company_cfg["CompanyName"]), ln=1)
+
+    pdf.set_x(14)
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.set_text_color(220, 224, 232)
+    pdf.cell(120, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {company_cfg['Phone']}"), ln=1)
+
+    pdf.set_x(14)
+    pdf.cell(120, 5, _pdf_safe_text(f"Reg No: {company_cfg['RegNo']}  |  PAN/VAT No: {company_cfg['PanVatNo']}"), ln=1)
+
+    # Invoice Title & Meta (Right)
+    doc_label = "TAX INVOICE" if apply_vat else "PAYMENT RECEIPT"
+    pdf.set_xy(135, 10)
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.set_text_color(255, 255, 255)
+    pdf.cell(61, 7, doc_label, align="R", ln=1)
+
+    pdf.set_x(135)
+    pdf.set_font("Helvetica", "B", 9.5)
+    pdf.set_text_color(212, 175, 55)
+    pdf.cell(61, 5, _pdf_safe_text(f"Invoice #: SMH-{row['Booking ID']}"), align="R", ln=1)
+
+    pdf.set_x(135)
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.set_text_color(220, 224, 232)
+    pdf.cell(61, 5, _pdf_safe_text(f"Date: {nepali_datetime.date.today()} BS ({date.today()} AD)"), align="R", ln=1)
+
+    # Billed To & Event Summary Box
+    pdf.set_y(50)
+    pdf.set_fill_color(248, 249, 251)
+    pdf.set_draw_color(220, 223, 230)
+    pdf.set_font("Helvetica", "B", 9.5)
+    pdf.set_text_color(20, 24, 33)
+    pdf.cell(182, 7, "  BILLED TO & PRODUCTION DETAILS", border="LTR", fill=True, ln=1)
+
+    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_text_color(45, 50, 60)
+    client_phone_txt = f" ({row.get('Phone')})" if str(row.get("Phone", "")).strip() and str(row.get("Phone", "")).lower() != "nan" else ""
+    pdf.multi_cell(182, 6, _pdf_safe_text(f"  Client Name: {sel_client}{client_phone_txt}"), border="LR")
+    pdf.multi_cell(182, 6, _pdf_safe_text(f"  Events Covered: {ev_list_str}"), border="LR")
+    if pkg_notes_inv and pkg_notes_inv.lower() != "nan":
+        pdf.multi_cell(182, 6, _pdf_safe_text(f"  Deliverables: {pkg_notes_inv}"), border="LRB")
+    else:
+        pdf.cell(182, 2, "", border="LRB", ln=1)
+
+    pdf.ln(7)
+
+    # Line Items Table Header
+    pdf.set_fill_color(15, 19, 28)
+    pdf.set_text_color(212, 175, 55)
+    pdf.set_font("Helvetica", "B", 9.5)
+    pdf.cell(132, 9, "  DESCRIPTION", border=1, fill=True)
+    pdf.cell(50, 9, "AMOUNT (NPR)  ", border=1, align="R", fill=True, ln=1)
+
+    # Line Items Rows
+    items = [
+        (f"Production Package ({row['Category']})", f"Rs. {base_total:,}", False),
+    ]
+    if apply_vat:
+        items.append(("Nepal VAT (13%)", f"Rs. {vat_amt:,}", False))
+        items.append(("Grand Total (Incl. 13% VAT)", f"Rs. {grand_total:,}", True))
+
+    items.extend([
+        (f"Booking Advance Paid ({row['Adv Method']})", f"Rs. {int(row['Advance']):,}", False),
+        (f"Mid Installment Paid ({row['Mid Method']})", f"Rs. {int(row['Mid Payment']):,}", False),
+        (f"Final Installment Paid ({row['Final Method']})", f"Rs. {int(row['Final Payment']):,}", False),
+    ])
+
+    pdf.set_draw_color(220, 223, 230)
+    for desc, amt_str, is_bold in items:
+        pdf.set_font("Helvetica", "B" if is_bold else "", 9.5)
+        pdf.set_text_color(25, 30, 40)
+        pdf.cell(132, 8.5, _pdf_safe_text(f"  {desc}"), border="LRB")
+        pdf.cell(50, 8.5, _pdf_safe_text(f"{amt_str}  "), border="LRB", align="R", ln=1)
+
+    # Total Paid Row
+    pdf.set_fill_color(242, 244, 248)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.set_text_color(15, 23, 42)
+    pdf.cell(132, 9.5, "  TOTAL RECEIVED", border=1, fill=True)
+    pdf.cell(50, 9.5, _pdf_safe_text(f"Rs. {paid:,}  "), border=1, align="R", fill=True, ln=1)
+
+    # Remaining Balance Due Row
+    if due > 0:
+        pdf.set_fill_color(254, 242, 242)
+        pdf.set_text_color(185, 28, 28)
+    else:
+        pdf.set_fill_color(236, 253, 245)
+        pdf.set_text_color(4, 120, 87)
+    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.cell(132, 10, "  REMAINING BALANCE DUE", border=1, fill=True)
+    pdf.cell(50, 10, _pdf_safe_text(f"Rs. {due:,}  "), border=1, align="R", fill=True, ln=1)
+
+    # Footer & Signature Block
+    pdf.ln(22)
+    y_sig = pdf.get_y()
+    pdf.set_draw_color(150, 155, 165)
+    pdf.line(14, y_sig, 75, y_sig)
+    pdf.line(130, y_sig, 196, y_sig)
+
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.set_text_color(90, 95, 105)
+    pdf.cell(91, 5, "Client Signature", align="L")
+    pdf.cell(91, 5, _pdf_safe_text(f"Authorized Signatory - {company_cfg['CompanyName']}"), align="R", ln=1)
+
+    pdf.ln(8)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.set_text_color(120, 125, 135)
+    pdf.cell(182, 5, "Thank you for trusting Sarangi Media House with your memories.", align="C")
+
+    return bytes(pdf.output())
 
 def load_sheet_safe(worksheet_name, columns):
     try:
@@ -1845,7 +1978,6 @@ elif active_module == "billing":
 
             pkg_notes_inv = str(row.get('Notes', '') or '').strip()
             deliv_wa_line = f"\nItems:     {pkg_notes_inv}" if pkg_notes_inv and pkg_notes_inv.lower() != 'nan' else ""
-            deliv_html_line = f"<br><strong>Deliverables:</strong> {pkg_notes_inv}" if pkg_notes_inv and pkg_notes_inv.lower() != 'nan' else ""
 
             vat_line_wa = f"\nVAT (13%):          Rs. {vat_amt:,}\nGrand Total:        Rs. {grand_total:,}" if apply_vat else ""
             wa_bill = f"""=================================
@@ -1869,42 +2001,28 @@ Thank you for choosing {company_cfg['CompanyName']}"""
 
             st.text_area("Copy WhatsApp Invoice", value=wa_bill, height=320)
 
-            vat_html_row = f"""
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">VAT (13%)</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {vat_amt:,}</td></tr>
-                <tr style="font-weight:bold;"><td style="padding:10px; border-bottom:1px solid #ddd;">Grand Total (Incl. VAT)</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {grand_total:,}</td></tr>
-            """ if apply_vat else ""
-
-            html_invoice = f"""
-            <html><body style="font-family:Arial,sans-serif; padding:40px; color:#111; max-width:800px; margin:auto;">
-            <div style="border-bottom:3px solid #D4AF37; padding-bottom:15px; display:flex; justify-content:space-between;">
-                <div>
-                    <h2 style="margin:0; color:#111;">{company_cfg['CompanyName']}</h2>
-                    <p style="margin:4px 0; color:#555; font-size:0.9rem;">{company_cfg['Address']} | Tel: {company_cfg['Phone']}<br>Reg No: {company_cfg['RegNo']} | PAN/VAT No: {company_cfg['PanVatNo']}</p>
-                </div>
-                <div style="text-align:right;">
-                    <strong style="font-size:1.1rem;">{'TAX INVOICE' if apply_vat else 'PAYMENT RECEIPT'}</strong><br>
-                    #SMH-{row['Booking ID']}<br>
-                    Date: {nepali_datetime.date.today()} BS ({date.today()} AD)
-                </div>
-            </div>
-            <p style="margin-top:20px; line-height:1.6;">
-                <strong>Billed To:</strong> {sel_client} ({row.get('Phone', '')})<br>
-                <strong>Events Covered:</strong> {ev_list_str}{deliv_html_line}
-            </p>
-            <table style="width:100%; border-collapse:collapse; margin-top:20px;">
-                <tr style="background:#111; color:#D4AF37;"><th style="padding:10px; text-align:left;">Description</th><th style="padding:10px; text-align:right;">Amount (NPR)</th></tr>
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Production Package ({row['Category']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {base_total:,}</td></tr>
-                {vat_html_row}
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Booking Advance ({row['Adv Method']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {int(row['Advance']):,}</td></tr>
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Mid Installment ({row['Mid Method']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {int(row['Mid Payment']):,}</td></tr>
-                <tr><td style="padding:10px; border-bottom:1px solid #ddd;">Final Installment ({row['Final Method']})</td><td style="padding:10px; text-align:right; border-bottom:1px solid #ddd;">Rs. {int(row['Final Payment']):,}</td></tr>
-                <tr style="font-weight:bold; background:#f4f4f4;"><td style="padding:10px;">Total Paid</td><td style="padding:10px; text-align:right;">Rs. {paid:,}</td></tr>
-                <tr style="font-weight:bold; color:#B91C1C;"><td style="padding:10px;">Remaining Balance Due</td><td style="padding:10px; text-align:right;">Rs. {due:,}</td></tr>
-            </table>
-            <p style="margin-top:50px; font-size:0.85rem; color:#555;">Authorized Signatory & Company Stamp — {company_cfg['CompanyName']}</p>
-            </body></html>
-            """
-            st.download_button("Download Printable Invoice (HTML/PDF)", icon=":material/download:", data=html_invoice, file_name=f"Invoice_{sel_client}.html", mime="text/html", type="primary")
+            pdf_bytes = build_invoice_pdf_bytes(
+                company_cfg=company_cfg,
+                row=row,
+                sel_client=sel_client,
+                ev_list_str=ev_list_str,
+                pkg_notes_inv=pkg_notes_inv,
+                apply_vat=apply_vat,
+                base_total=base_total,
+                vat_amt=vat_amt,
+                grand_total=grand_total,
+                paid=paid,
+                due=due,
+            )
+            safe_filename = re.sub(r"[^A-Za-z0-9_-]+", "_", sel_client.strip()) or "Client"
+            st.download_button(
+                "Download Official Invoice (PDF)",
+                icon=":material/picture_as_pdf:",
+                data=pdf_bytes,
+                file_name=f"Invoice_{safe_filename}_SMH-{row['Booking ID']}.pdf",
+                mime="application/pdf",
+                type="primary",
+            )
 
     with b_tab2:
         qc1, qc2 = st.columns([2, 1])
