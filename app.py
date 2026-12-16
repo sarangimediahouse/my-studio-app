@@ -804,7 +804,6 @@ elif active_module == "portfolio":
     st.subheader("Studio Portfolio Gallery (Photo & Video Showcase)")
     st.caption("Present curated wedding films, teasers, and photo collections to clients during consultations or copy links to share via WhatsApp.")
 
-    # Add / Manage Portfolio Items Panel
     with st.expander("Add Photo or Video to Portfolio", expanded=(len(portfolio_items) == 0), icon=":material/add_photo_alternate:"):
         st.caption("Paste a **YouTube** link, **Vimeo** link, direct **Image/MP4** URL, or a **Google Drive** share link (set Drive access to *Anyone with the link*).")
         with st.form("add_portfolio_form", clear_on_submit=True):
@@ -836,7 +835,6 @@ elif active_module == "portfolio":
     if not portfolio_items:
         st.info("Your Portfolio Gallery is empty. Add your best YouTube wedding teasers, Google Drive photo links, or commercial films above to showcase them to clients.", icon=":material/photo_library:")
     else:
-        # Filter Strip for Client Presentation
         f_col1, f_col2, f_col3 = st.columns([1.4, 1.2, 1.2])
         all_cats = ["All Categories", "Wedding", "Pre-Wedding", "Commercial", "Event", "Portrait", "Music Video"]
         sel_cat = f_col1.selectbox("Filter by Category", all_cats)
@@ -865,7 +863,6 @@ elif active_module == "portfolio":
             photos_list = [x for x in filtered_port if x.get("media_type") == "Photo"]
             videos_list = [x for x in filtered_port if x.get("media_type") == "Video"]
 
-            # --- VIDEOS SHOWCASE ---
             if videos_list:
                 st.markdown("#### Featured Films & Teasers")
                 v_cols = st.columns(2)
@@ -887,7 +884,6 @@ elif active_module == "portfolio":
             if videos_list and photos_list:
                 st.divider()
 
-            # --- PHOTOS SHOWCASE ---
             if photos_list:
                 st.markdown("#### Photography Showcase")
                 p_cols = st.columns(3)
@@ -906,7 +902,6 @@ elif active_module == "portfolio":
                         </div>
                         """, unsafe_allow_html=True)
 
-            # --- SHARE VIA WHATSAPP & MANAGE ITEMS ---
             st.divider()
             sh_col1, sh_col2 = st.columns([1.4, 1])
             with sh_col1:
@@ -1268,6 +1263,7 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                     st.info("No sub-events logged for this client yet.", icon=":material/event_note:")
 
                 with st.expander("Add Another Event / Shoot Day", icon=":material/add_circle:"):
+                    new_ev_ad, new_ev_bs = ad_bs_picker("Event Date", f"hub_add_ev_{b_id}")
                     with st.form("add_sub_event_form", clear_on_submit=True):
                         ae1, ae2 = st.columns(2)
                         new_ev_name = ae1.text_input("Event Name *", placeholder="e.g. Reception / Post-Wedding")
@@ -1275,7 +1271,6 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                         ae3, ae4 = st.columns(2)
                         new_ev_venue = ae3.text_input("Venue", placeholder="e.g. Gokarna Forest Resort")
                         new_ev_time = ae4.text_input("Reporting Time", value="08:00 AM")
-                        new_ev_ad, new_ev_bs = ad_bs_picker("Event Date", f"hub_add_ev_{b_id}")
 
                         if st.form_submit_button("Add Event to Client", icon=":material/save:", type="primary", use_container_width=True):
                             if new_ev_name.strip():
