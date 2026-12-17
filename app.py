@@ -764,6 +764,7 @@ def calculate_wallet_balance(wallet_name):
         bal += bookings_df[bookings_df['Final Method'].astype(str).str.strip() == wallet_name]['Final Payment'].sum()
 
     if not tx_df.empty:
+        bal += tx_df[(tx_df['Type'] == 'Income') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
         bal -= tx_df[(tx_df['Type'] == 'Expense') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
         bal -= tx_df[(tx_df['Type'] == 'Transfer') & (tx_df['Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
         bal += tx_df[(tx_df['Type'] == 'Transfer') & (tx_df['To Wallet'].astype(str).str.strip() == wallet_name)]['Amount'].sum()
@@ -806,7 +807,7 @@ NAV_CONFIG = [
     ("new_booking", ":material/add_circle:  New Booking"),
     ("crew", ":material/groups:  Crew & Payouts"),
     ("ledger", ":material/menu_book:  Master Ledger"),
-    ("expenses", ":material/account_balance_wallet:  Expenses & Transfers"),
+    ("expenses", ":material/account_balance_wallet:  Income, Expenses & Transfers"),
     ("billing", ":material/receipt_long:  Billing & Quotes"),
     ("setup", ":material/settings:  Reset & Setup"),
 ]
@@ -846,16 +847,18 @@ if active_module == "dashboard":
     total_liquid = cash_bal + bank_bal + esewa_bal
 
     total_receivable = int(bookings_df[bookings_df['Remaining'] > 0]['Remaining'].sum()) if not bookings_df.empty else 0
+    total_other_income = int(tx_df[tx_df['Type'] == 'Income']['Amount'].sum()) if not tx_df.empty else 0
     total_exp = int(tx_df[tx_df['Type'] == 'Expense']['Amount'].sum()) if not tx_df.empty else 0
     total_crew_paid = int(crew_df['Paid Amount'].sum()) if not crew_df.empty else 0
     total_crew_unpaid = int((crew_df['Fee'] - crew_df['Paid Amount']).clip(lower=0).sum()) if not crew_df.empty else 0
 
     st.subheader("Financial Overview")
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("Total Available Cash", f"Rs. {total_liquid:,}")
     k2.metric("Pending Client Due", f"Rs. {total_receivable:,}")
-    k3.metric("Unpaid Crew Dues", f"Rs. {total_crew_unpaid:,}")
-    k4.metric("Total Outflows", f"Rs. {total_exp + total_crew_paid:,}")
+    k3.metric("Other Income (Sales)", f"Rs. {total_other_income:,}")
+    k4.metric("Unpaid Crew Dues", f"Rs. {total_crew_unpaid:,}")
+    k5.metric("Total Outflows", f"Rs. {total_exp + total_crew_paid:,}")
 
     st.markdown("#### Studio Wallets")
     w1, w2, w3 = st.columns(3)
@@ -1838,6 +1841,7 @@ elif active_module == "ledger":
                 hide_index=True,
                 disabled=['Tx ID'],
                 column_config={
+                    "Type": st.column_config.SelectboxColumn(options=["Income", "Expense", "Transfer", "Lend", "Borrow"]),
                     "Status": st.column_config.SelectboxColumn(options=["Completed", "Pending", "Settled"])
                 }
             )
@@ -1848,14 +1852,62 @@ elif active_module == "ledger":
                 st.rerun()
 
 # ==========================================
-# MODULE 6: EXPENSES, TRANSFERS & LOANS
+# MODULE 6: INCOME, EXPENSES, TRANSFERS & LOANS
 # ==========================================
 elif active_module == "expenses":
-    st.subheader("Record Expense, Wallet Transfer or Loan")
-    action_type = st.radio("Select Action", ["Studio / Client Expense", "Wallet Transfer", "Lend / Borrow"], horizontal=True)
+    st.subheader("Record Other Income, Expense, Wallet Transfer or Loan")
+    action_type = st.radio(
+        "Select Action",
+        ["Other Income (Sales / Misc)", "Studio / Client Expense", "Wallet Transfer", "Lend / Borrow"],
+        horizontal=True
+    )
     tx_ad, tx_bs = ad_bs_picker("Transaction Date", "tx_main")
 
-    if action_type == "Studio / Client Expense":
+    if action_type == "Other Income (Sales / Misc)":
+        with st.form("inc_form", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            inc_title = c1.text_input("Income Description *", placeholder="e.g. Sold old 50mm lens / Frame & print sale")
+            inc_amt = c2.number_input("Amount Received (NPR) *", min_value=1, step=100)
+            c3, c4 = st.columns(2)
+            inc_cat = c3.selectbox(
+                "Category",
+                ["Gear / Item Sale", "Camera / Gear Rental", "Print / Frame Sale", "Editing Service", "Commission", "Other Income"]
+            )
+            inc_wallet = c4.selectbox("Received In Wallet", ["Cash", "Bank", "eSewa"])
+
+            if st.form_submit_button("Save Income", icon=":material/add_card:", type="primary", use_container_width=True):
+                if inc_title.strip():
+                    new_tx = pd.DataFrame([{
+                        'Tx ID': str(uuid.uuid4())[:8].upper(),
+                        'Booking ID': '',
+                        'Date': str(tx_ad),
+                        'BS Date': tx_bs,
+                        'Type': 'Income',
+                        'Title': inc_title.strip(),
+                        'Category': inc_cat,
+                        'Amount': inc_amt,
+                        'Wallet': inc_wallet,
+                        'To Wallet': '',
+                        'Status': 'Completed'
+                    }])
+                    clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
+                    conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
+                    st.cache_data.clear()
+                    st.success(f"Income of Rs. {inc_amt:,} added to {inc_wallet}!", icon=":material/check_circle:")
+                    st.rerun()
+
+        if not tx_df.empty:
+            recent_inc = tx_df[tx_df['Type'] == 'Income']
+            if not recent_inc.empty:
+                st.divider()
+                st.markdown("#### Recent Other Income Entries")
+                st.dataframe(
+                    recent_inc[['BS Date', 'Date', 'Title', 'Category', 'Amount', 'Wallet']].tail(10),
+                    hide_index=True,
+                    use_container_width=True
+                )
+
+    elif action_type == "Studio / Client Expense":
         with st.form("exp_form", clear_on_submit=True):
             c1, c2 = st.columns(2)
             ex_title = c1.text_input("Expense Description *", placeholder="e.g. Karizma Album & Frame Printing")
