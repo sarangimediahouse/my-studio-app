@@ -259,6 +259,7 @@ st.markdown("""
     div[data-testid="stMetricValue"] {
         color: #F9FAFB !important;
         font-weight: 700 !important;
+        font-size: 1.55rem !important;
     }
 
     /* Primary Champagne-Gold Buttons */
@@ -853,18 +854,18 @@ if active_module == "dashboard":
     total_crew_unpaid = int((crew_df['Fee'] - crew_df['Paid Amount']).clip(lower=0).sum()) if not crew_df.empty else 0
 
     st.subheader("Financial Overview")
-    k1, k2, k3, k4, k5 = st.columns(5)
+    k1, k2, k3, k4 = st.columns(4)
     k1.metric("Total Available Cash", f"Rs. {total_liquid:,}")
     k2.metric("Pending Client Due", f"Rs. {total_receivable:,}")
-    k3.metric("Other Income (Sales)", f"Rs. {total_other_income:,}")
-    k4.metric("Unpaid Crew Dues", f"Rs. {total_crew_unpaid:,}")
-    k5.metric("Total Outflows", f"Rs. {total_exp + total_crew_paid:,}")
+    k3.metric("Unpaid Crew Dues", f"Rs. {total_crew_unpaid:,}")
+    k4.metric("Total Outflows", f"Rs. {total_exp + total_crew_paid:,}")
 
-    st.markdown("#### Studio Wallets")
-    w1, w2, w3 = st.columns(3)
+    st.markdown("#### Studio Wallets & Other Income")
+    w1, w2, w3, w4 = st.columns(4)
     w1.metric("Cash in Hand", f"Rs. {cash_bal:,}")
     w2.metric("Bank Account", f"Rs. {bank_bal:,}")
     w3.metric("eSewa Digital", f"Rs. {esewa_bal:,}")
+    w4.metric("Other Income (Sales)", f"Rs. {total_other_income:,}")
 
     st.divider()
     today = pd.Timestamp('today').normalize()
