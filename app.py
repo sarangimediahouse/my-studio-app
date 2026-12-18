@@ -99,6 +99,31 @@ st.markdown("""
         border: 1px solid rgba(212, 175, 55, 0.42);
     }
 
+    /* Morning Brief & Anniversary Cards */
+    .brief-card {
+        background: linear-gradient(145deg, #161B26 0%, #10141D 100%);
+        border: 1px solid rgba(212, 175, 55, 0.42);
+        border-left: 4px solid #D4AF37;
+        border-radius: 12px;
+        padding: 14px 18px;
+        margin-bottom: 12px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .brief-title {
+        color: #E5C158;
+        font-size: 1rem;
+        font-weight: 700;
+        margin: 0 0 6px 0;
+    }
+
+    .brief-meta {
+        color: #D1D5DB;
+        font-size: 0.85rem;
+        line-height: 1.55;
+        margin: 0;
+    }
+
     /* Deliverable Package Pill Box */
     .deliv-summary-box {
         background: rgba(212, 175, 55, 0.08);
@@ -441,6 +466,12 @@ def _normalize_media_url(raw_url, media_type="Photo"):
             return f"https://lh3.googleusercontent.com/d/{file_id}=w1600"
         return f"https://drive.google.com/uc?export=download&id={file_id}"
     return url
+
+def _clean_wa_phone(raw_phone):
+    digits = "".join(ch for ch in str(raw_phone or "") if ch.isdigit())
+    if digits and not digits.startswith("977") and len(digits) == 10:
+        digits = "977" + digits
+    return digits
 
 def _pdf_safe_text(val):
     """Sanitizes text to Latin-1 for standard Helvetica PDF fonts."""
@@ -869,6 +900,68 @@ if active_module == "dashboard":
 
     st.divider()
     today = pd.Timestamp('today').normalize()
+
+    # --- FEATURE 4: ONE-CLICK MORNING BRIEF (SHOOTS IN NEXT 48 HOURS) ---
+    if not events_df.empty:
+        ev_brief = events_df.copy()
+        ev_brief['Parsed'] = pd.to_datetime(ev_brief['AD Date'], errors='coerce')
+        next_48h = ev_brief[
+            (ev_brief['Parsed'] >= today) &
+            (ev_brief['Parsed'] <= today + pd.Timedelta(days=1)) &
+            (ev_brief['Event Status'].astype(str).str.lower() != 'cancelled')
+        ].sort_values(['Parsed', 'Event Order'])
+
+        if not next_48h.empty:
+            st.subheader("Morning Brief — Next 48 Hours")
+            for _, br in next_48h.iterrows():
+                br_bid = str(br.get('Booking ID', '')).strip()
+                br_client = str(br.get('Client', 'Client')).strip()
+                br_ev_name = str(br.get('Event Name', 'Shoot')).strip()
+                br_venue = str(br.get('Venue') or 'Confirm venue')
+                br_time = str(br.get('Report Time') or 'As scheduled')
+                br_bs = str(br.get('BS Date') or '')
+                br_ad = str(br.get('AD Date') or '')
+                day_tag = "TODAY" if br['Parsed'] == today else "TOMORROW"
+
+                # Lookup client phone & balance due
+                br_phone = ""
+                br_due = 0
+                if not bookings_df.empty:
+                    b_match = bookings_df[bookings_df['Booking ID'].astype(str).str.strip() == br_bid]
+                    if not b_match.empty:
+                        br_phone = str(b_match.iloc[0].get('Phone', '') or '').strip()
+                        br_due = int(max(b_match.iloc[0].get('Remaining', 0), 0))
+
+                # Lookup assigned crew for this booking
+                crew_names = []
+                if not crew_df.empty:
+                    c_match = crew_df[crew_df['Booking ID'].astype(str).str.strip() == br_bid]
+                    for _, cr in c_match.iterrows():
+                        crew_names.append(f"{cr['Member Name']} ({cr['Role']})")
+                crew_txt = ", ".join(crew_names) if crew_names else "Crew TBD"
+
+                wa_digits = _clean_wa_phone(br_phone)
+                wa_html = f'<a href="https://wa.me/{wa_digits}" target="_blank" class="wa-btn">WhatsApp Client</a>' if wa_digits else ""
+                due_txt = f"Rs. {br_due:,} due on site" if br_due > 0 else "Fully Paid"
+
+                st.markdown(f"""
+                <div class="brief-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <p class="brief-title">[{day_tag}] {br_client} — {br_ev_name} ({br_bs} BS / {br_ad} AD)</p>
+                        {wa_html}
+                    </div>
+                    <p class="brief-meta">
+                        <strong>Call Time:</strong> {br_time} &nbsp;|&nbsp;
+                        <strong>Venue:</strong> {br_venue} &nbsp;|&nbsp;
+                        <strong>Client Phone:</strong> {br_phone or 'N/A'}<br>
+                        <strong>Assigned Crew:</strong> {crew_txt} &nbsp;|&nbsp;
+                        <strong>Payment Status:</strong> {due_txt}<br>
+                        <strong>Checklist:</strong> Batteries charged • Dual cards formatted • Audio/lights packed
+                    </p>
+                </div>
+                """, unsafe_allow_html=True)
+            st.divider()
+
     month_start = today.replace(day=1)
     monthly_target = max(int(float(company_cfg.get('MonthlyTarget', 300000))), 1)
 
@@ -915,6 +1008,68 @@ if active_module == "dashboard":
                 st.success("Zero overdue client balances.", icon=":material/check_circle:")
         else:
             st.info("No bookings yet.", icon=":material/info:")
+
+    # --- FEATURE 5: ANNIVERSARY & REPEAT-CLIENT RE-BOOKING ALERTS ---
+    if not bookings_df.empty:
+        anniv_hits = []
+        today_dt = date.today()
+        wed_rows = bookings_df[bookings_df['Category'].astype(str).str.lower() == 'wedding']
+        for _, wr in wed_rows.iterrows():
+            parsed_ad = wr.get('AD_Parsed')
+            if pd.isna(parsed_ad):
+                continue
+            orig_d = parsed_ad.date()
+            if orig_d.year >= today_dt.year:
+                continue
+            try:
+                this_yr_anniv = date(today_dt.year, orig_d.month, orig_d.day)
+            except ValueError:
+                this_yr_anniv = date(today_dt.year, 2, 28)
+            days_away = (this_yr_anniv - today_dt).days
+            if days_away < 0:
+                try:
+                    next_yr_anniv = date(today_dt.year + 1, orig_d.month, orig_d.day)
+                except ValueError:
+                    next_yr_anniv = date(today_dt.year + 1, 2, 28)
+                days_away = (next_yr_anniv - today_dt).days
+                years_married = (today_dt.year + 1) - orig_d.year
+                target_anniv = next_yr_anniv
+            else:
+                years_married = today_dt.year - orig_d.year
+                target_anniv = this_yr_anniv
+
+            if 0 <= days_away <= 14 and years_married >= 1:
+                anniv_hits.append({
+                    "Client": str(wr.get('Client', '')).strip(),
+                    "Phone": str(wr.get('Phone', '') or '').strip(),
+                    "Anniversary Date": target_anniv.strftime("%Y-%m-%d"),
+                    "Years": years_married,
+                    "Days Away": days_away
+                })
+
+        if anniv_hits:
+            st.divider()
+            st.subheader("Upcoming Anniversaries & Repeat-Client Alerts (Next 14 Days)")
+            for ah in sorted(anniv_hits, key=lambda x: x["Days Away"]):
+                when_txt = "TODAY" if ah["Days Away"] == 0 else f"in {ah['Days Away']} day(s)"
+                greet_msg = (
+                    f"Warm Happy {ah['Years']} Year Anniversary to {ah['Client']}! "
+                    f"It was an honor capturing your special day with {company_cfg['CompanyName']}. "
+                    f"Wishing you both endless happiness—whenever you're ready for a family portrait, "
+                    f"maternity, or pasni shoot, we'd love to capture your next chapter!"
+                )
+                wa_digits = _clean_wa_phone(ah["Phone"])
+                wa_encoded = urllib.parse.quote(greet_msg)
+                wa_btn = f'<a href="https://wa.me/{wa_digits}?text={wa_encoded}" target="_blank" class="wa-btn">Send Wish on WhatsApp</a>' if wa_digits else ""
+                st.markdown(f"""
+                <div class="brief-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <p class="brief-title">{ah['Client']} — {ah['Years']} Year Anniversary ({ah['Anniversary Date']} • {when_txt})</p>
+                        {wa_btn}
+                    </div>
+                    <p class="brief-meta">{greet_msg}</p>
+                </div>
+                """, unsafe_allow_html=True)
 
     if not bookings_df.empty:
         st.divider()
@@ -1330,9 +1485,7 @@ elif active_module == "clients":
             direct_exp_total = int(c_exp['Amount'].sum()) if not c_exp.empty else 0
             net_profit = pkg_total - (crew_total_fee + direct_exp_total)
 
-            clean_digits = "".join(ch for ch in c_phone if ch.isdigit())
-            if clean_digits and not clean_digits.startswith("977") and len(clean_digits) == 10:
-                clean_digits = "977" + clean_digits
+            clean_digits = _clean_wa_phone(c_phone)
             wa_link_html = f'<a href="https://wa.me/{clean_digits}" target="_blank" class="wa-btn">Chat on WhatsApp</a>' if clean_digits else ""
 
             st.markdown(f"""
