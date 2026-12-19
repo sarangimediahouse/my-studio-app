@@ -505,13 +505,11 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
 
-    # Top Obsidian & Gold Executive Banner
     pdf.set_fill_color(15, 19, 28)
     pdf.rect(0, 0, 210, 42, style="F")
     pdf.set_fill_color(212, 175, 55)
     pdf.rect(0, 42, 210, 1.5, style="F")
 
-    # Studio Logo (if available)
     text_x = 14
     if os.path.exists(LOGO_FILE_PATH):
         try:
@@ -520,7 +518,6 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
         except Exception:
             text_x = 14
 
-    # Company Name & Address
     pdf.set_xy(text_x, 10)
     pdf.set_font("Helvetica", "B", 14)
     pdf.set_text_color(212, 175, 55)
@@ -535,7 +532,6 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.set_x(text_x)
     pdf.cell(95, 5, _pdf_safe_text(f"Reg No: {company_cfg['RegNo']}  |  PAN/VAT No: {company_cfg['PanVatNo']}"), ln=1)
 
-    # Invoice Title & Meta (Right)
     doc_label = "TAX INVOICE" if apply_vat else "PAYMENT RECEIPT"
     pdf.set_xy(135, 10)
     pdf.set_font("Helvetica", "B", 13)
@@ -552,7 +548,6 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.set_text_color(220, 224, 232)
     pdf.cell(61, 5, _pdf_safe_text(f"Date: {nepali_datetime.date.today()} BS ({date.today()} AD)"), align="R", ln=1)
 
-    # Billed To & Event Summary Box
     pdf.set_y(50)
     pdf.set_fill_color(248, 249, 251)
     pdf.set_draw_color(220, 223, 230)
@@ -573,14 +568,12 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
 
     pdf.ln(7)
 
-    # Line Items Table Header
     pdf.set_fill_color(15, 19, 28)
     pdf.set_text_color(212, 175, 55)
     pdf.set_font("Helvetica", "B", 9.5)
     pdf.cell(132, 9, "  DESCRIPTION", border=1, fill=True)
     pdf.cell(50, 9, "AMOUNT (NPR)  ", border=1, align="R", fill=True, ln=1)
 
-    # Line Items Rows
     items = [(f"Production Package ({row['Category']})", f"Rs. {base_total:,}", False)]
     if apply_vat:
         items.append(("Nepal VAT (13%)", f"Rs. {vat_amt:,}", False))
@@ -598,14 +591,12 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
         pdf.cell(132, 8.5, _pdf_safe_text(f"  {desc}"), border="LRB")
         pdf.cell(50, 8.5, _pdf_safe_text(f"{amt_str}  "), border="LRB", align="R", ln=1)
 
-    # Total Paid Row
     pdf.set_fill_color(242, 244, 248)
     pdf.set_font("Helvetica", "B", 10)
     pdf.set_text_color(15, 23, 42)
     pdf.cell(132, 9.5, "  TOTAL RECEIVED", border=1, fill=True)
     pdf.cell(50, 9.5, _pdf_safe_text(f"Rs. {paid:,}  "), border=1, align="R", fill=True, ln=1)
 
-    # Remaining Balance Due Row
     if due > 0:
         pdf.set_fill_color(254, 242, 242)
         pdf.set_text_color(185, 28, 28)
@@ -616,7 +607,6 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.cell(132, 10, "  REMAINING BALANCE DUE", border=1, fill=True)
     pdf.cell(50, 10, _pdf_safe_text(f"Rs. {due:,}  "), border=1, align="R", fill=True, ln=1)
 
-    # Footer & Signature Block
     pdf.ln(22)
     y_sig = pdf.get_y()
     pdf.set_draw_color(150, 155, 165)
@@ -700,7 +690,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
 
-    # Header Banner
     pdf.set_fill_color(15, 19, 28)
     pdf.rect(0, 0, 210, 40, style="F")
     pdf.set_fill_color(212, 175, 55)
@@ -741,7 +730,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     pdf.set_text_color(220, 224, 232)
     pdf.cell(64, 5, _pdf_safe_text(f"Valid Until: {quote_obj.get('validUntil', '')}"), align="R", ln=1)
 
-    # Client Block
     bride = quote_obj.get("brideName", "").strip()
     groom = quote_obj.get("groomName", "").strip()
     if cov_side == "bride":
@@ -773,7 +761,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
         rec_tag = "  [RECOMMENDED]" if pkg.get("recommended") else ""
         hide_rates = (pkg.get("pricingMode") == "fixed" and pkg.get("hideItemRates"))
 
-        # Package Title Bar
         pdf.set_fill_color(15, 19, 28)
         pdf.set_text_color(212, 175, 55)
         pdf.set_font("Helvetica", "B", 10.5)
@@ -785,7 +772,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
             pdf.set_text_color(80, 85, 95)
             pdf.cell(182, 6, _pdf_safe_text(f"  {pkg.get('subtitle')}"), border="LRB", ln=1)
 
-        # Clean 4-Column Table Header
         pdf.set_fill_color(235, 238, 244)
         pdf.set_text_color(30, 35, 45)
         pdf.set_font("Helvetica", "B", 8.5)
@@ -818,7 +804,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
                 pdf.cell(16, 7.5, _pdf_safe_text(f"x{int(s.get('qty', 1))}"), border="LRB", align="C")
                 pdf.cell(40, 7.5, _pdf_safe_text(f"{amt_txt}  "), border="LRB", align="R", ln=1)
 
-        # Included Deliverables Box (Albums, Frames, Highlight, Full Video, USB, etc.)
         deliv_list = sq_format_deliverables(pkg)
         if deliv_list:
             pdf.set_fill_color(248, 249, 251)
@@ -829,7 +814,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
             pdf.set_text_color(55, 60, 70)
             pdf.multi_cell(182, 5.5, _pdf_safe_text("  " + ",  ".join(deliv_list)), border="LRB", fill=True)
 
-        # Clean Right-Aligned Financial Summary Block
         summary_rows = [("Subtotal", f"{sym}{int(round(fin['base_sub'])):,}", False)]
         if fin["discount"] > 0:
             summary_rows.append(("Discount", f"-{sym}{int(round(fin['discount'])):,}", False))
@@ -858,7 +842,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
 
         pdf.ln(6)
 
-    # Terms & Signature
     terms_txt = str(quote_obj.get("terms", "") or "").strip()
     if terms_txt:
         pdf.set_font("Helvetica", "B", 8.5)
@@ -1193,7 +1176,6 @@ if active_module == "dashboard":
     st.divider()
     today = pd.Timestamp('today').normalize()
 
-    # Morning Brief (Next 48 Hours)
     if not events_df.empty:
         ev_brief = events_df.copy()
         ev_brief['Parsed'] = pd.to_datetime(ev_brief['AD Date'], errors='coerce')
@@ -1293,7 +1275,6 @@ if active_module == "dashboard":
         else:
             st.info("No bookings yet.", icon=":material/info:")
 
-    # Upcoming Anniversaries (Next 14 Days)
     if not bookings_df.empty:
         anniv_hits = []
         today_dt = date.today()
@@ -1374,7 +1355,7 @@ if active_module == "dashboard":
             st.plotly_chart(fig2, use_container_width=True)
 
 # ==========================================
-# MODULE 1C: STUDIOQUOTE PRO (DYNAMIC SIDES + BS CALENDAR + DELIVERABLES + LOGO PDF)
+# MODULE 1C: STUDIOQUOTE PRO
 # ==========================================
 elif active_module == "studio_quote":
     st.subheader("StudioQuote Pro — Multi-Day Quotation Builder")
@@ -1439,7 +1420,6 @@ elif active_module == "studio_quote":
 
     sq = st.session_state["sq_active"]
 
-    # Saved Quotes Cloud Bar
     with st.expander(f"Saved Quotations in Cloud ({len(saved_studio_quotes)})", icon=":material/cloud_sync:"):
         sq_top1, sq_top2, sq_top3 = st.columns([2, 1, 1])
         if saved_studio_quotes:
@@ -1573,7 +1553,6 @@ elif active_module == "studio_quote":
                     pkg["hideItemRates"] = pm3.checkbox("Hide item rates ('Included')", value=bool(pkg.get("hideItemRates", False)), key=f"sq_phr_{pkg['id']}")
                 pkg["discount"] = st.number_input(f"Discount ({sq['currency']})", min_value=0.0, value=float(pkg.get("discount", 0)), step=1000.0, key=f"sq_pdisc_{pkg['id']}")
 
-                # --- DELIVERABLES SELECTION (ALBUMS, FRAMES, HIGHLIGHT, FULL VIDEO, USB, ETC.) ---
                 st.markdown("##### Included Deliverables (What Client Receives)")
                 d_col1, d_col2 = st.columns(2)
                 for d_i, (item_label, default_chk, default_qty, _) in enumerate(BOOKING_DELIV_CATALOG):
@@ -2102,7 +2081,7 @@ elif active_module == "clients":
             f4.metric("Net Profit", f"Rs. {net_profit:,}")
 
             st.divider()
-                        ctab1, ctab2, ctab3, ctab4, ctab5 = st.tabs([
+            ctab1, ctab2, ctab3, ctab4, ctab5 = st.tabs([
                 ":material/event: Events & Call Sheet",
                 ":material/payments: Installments & Expenses",
                 ":material/groups: Assigned Crew",
@@ -2112,7 +2091,6 @@ elif active_module == "clients":
 
             with ctab1:
                 st.markdown("#### Booked Events")
-
                 if not c_events.empty:
                     c_events['Parsed'] = pd.to_datetime(c_events['AD Date'], errors='coerce')
                     c_events = c_events.sort_values(['Parsed', 'Event Order'])
@@ -2122,7 +2100,6 @@ elif active_module == "clients":
                         use_container_width=True
                     )
 
-                    # --- EDIT OR DELETE EXISTING EVENT ---
                     with st.expander("Edit or Delete an Event (Name, Date, Venue, Time, Status)", icon=":material/edit_calendar:"):
                         edit_ev_options = [
                             f"{r['Event Name']} — {r['BS Date']} BS (ID: {r['Event ID']})"
@@ -2208,7 +2185,6 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                     st.text_area("Copy & Forward to Crew WhatsApp Group", value=call_sheet, height=250)
                 else:
                     st.info("No sub-events logged for this client yet.", icon=":material/event_note:")
-
 
                 with st.expander("Add Another Event / Shoot Day", icon=":material/add_circle:"):
                     new_ev_ad, new_ev_bs = ad_bs_picker("Event Date", f"hub_add_ev_{b_id}")
