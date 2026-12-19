@@ -5,6 +5,7 @@ import uuid
 import time
 import json
 import re
+import os
 import urllib.parse
 import nepali_datetime
 import plotly.express as px
@@ -397,6 +398,8 @@ st.markdown("""
 # ==========================================
 conn = st.connection("gsheets", type=GSheetsConnection)
 
+LOGO_FILE_PATH = "Sarangi white logo.png"
+
 BOOKING_COLS = [
     'Booking ID', 'Client', 'Phone', 'Lead Source', 'Category',
     'Primary AD Date', 'Primary BS Date', 'Total', 'Advance', 'Adv Method',
@@ -455,6 +458,19 @@ BOOKING_DELIV_CATALOG = [
 
 DEFAULT_SAHIT_RECORDS = []
 
+def _clean_phone_text(raw_val):
+    """Prevents Google Sheets from turning phone numbers into formulas/negative numbers."""
+    s = str(raw_val or "").strip()
+    if not s or s.lower() == "nan":
+        return ""
+    if s.startswith("'"):
+        s = s[1:].strip()
+    if s.startswith("-"):
+        s = s[1:].strip()
+    if s.endswith(".0"):
+        s = s[:-2]
+    return s
+
 def _normalize_media_url(raw_url, media_type="Photo"):
     url = str(raw_url or "").strip()
     if not url:
@@ -468,7 +484,7 @@ def _normalize_media_url(raw_url, media_type="Photo"):
     return url
 
 def _clean_wa_phone(raw_phone):
-    digits = "".join(ch for ch in str(raw_phone or "") if ch.isdigit())
+    digits = "".join(ch for ch in _clean_phone_text(raw_phone) if ch.isdigit())
     if digits and not digits.startswith("977") and len(digits) == 10:
         digits = "977" + digits
     return digits
@@ -479,7 +495,7 @@ def _pdf_safe_text(val):
     return s.encode("latin-1", errors="replace").decode("latin-1")
 
 def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, apply_vat, base_total, vat_amt, grand_total, paid, due):
-    """Generates an executive A4 PDF invoice and returns raw bytes for st.download_button."""
+    """Generates an executive A4 PDF invoice with logo header and returns raw bytes."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
@@ -490,19 +506,29 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.set_fill_color(212, 175, 55)
     pdf.rect(0, 42, 210, 1.5, style="F")
 
-    # Company Name & Address (Left)
-    pdf.set_xy(14, 10)
-    pdf.set_font("Helvetica", "B", 15)
-    pdf.set_text_color(212, 175, 55)
-    pdf.cell(120, 7, _pdf_safe_text(company_cfg["CompanyName"]), ln=1)
+    # Studio Logo (if available)
+    text_x = 14
+    if os.path.exists(LOGO_FILE_PATH):
+        try:
+            pdf.image(LOGO_FILE_PATH, x=14, y=9, h=22)
+            text_x = 40
+        except Exception:
+            text_x = 14
 
-    pdf.set_x(14)
+    # Company Name & Address
+    pdf.set_xy(text_x, 10)
+    pdf.set_font("Helvetica", "B", 14)
+    pdf.set_text_color(212, 175, 55)
+    pdf.cell(95, 7, _pdf_safe_text(company_cfg["CompanyName"]), ln=1)
+
+    pdf.set_x(text_x)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(220, 224, 232)
-    pdf.cell(120, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {company_cfg['Phone']}"), ln=1)
+    clean_tel = _clean_phone_text(company_cfg["Phone"])
+    pdf.cell(95, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {clean_tel}"), ln=1)
 
-    pdf.set_x(14)
-    pdf.cell(120, 5, _pdf_safe_text(f"Reg No: {company_cfg['RegNo']}  |  PAN/VAT No: {company_cfg['PanVatNo']}"), ln=1)
+    pdf.set_x(text_x)
+    pdf.cell(95, 5, _pdf_safe_text(f"Reg No: {company_cfg['RegNo']}  |  PAN/VAT No: {company_cfg['PanVatNo']}"), ln=1)
 
     # Invoice Title & Meta (Right)
     doc_label = "TAX INVOICE" if apply_vat else "PAYMENT RECEIPT"
@@ -531,7 +557,8 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
 
     pdf.set_font("Helvetica", "", 9.5)
     pdf.set_text_color(45, 50, 60)
-    client_phone_txt = f" ({row.get('Phone')})" if str(row.get("Phone", "")).strip() and str(row.get("Phone", "")).lower() != "nan" else ""
+    c_ph = _clean_phone_text(row.get("Phone", ""))
+    client_phone_txt = f" ({c_ph})" if c_ph else ""
     pdf.multi_cell(182, 6, _pdf_safe_text(f"  Client Name: {sel_client}{client_phone_txt}"), border="LR")
     pdf.multi_cell(182, 6, _pdf_safe_text(f"  Events Covered: {ev_list_str}"), border="LR")
     if pkg_notes_inv and pkg_notes_inv.lower() != "nan":
@@ -549,13 +576,10 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.cell(50, 9, "AMOUNT (NPR)  ", border=1, align="R", fill=True, ln=1)
 
     # Line Items Rows
-    items = [
-        (f"Production Package ({row['Category']})", f"Rs. {base_total:,}", False),
-    ]
+    items = [(f"Production Package ({row['Category']})", f"Rs. {base_total:,}", False)]
     if apply_vat:
         items.append(("Nepal VAT (13%)", f"Rs. {vat_amt:,}", False))
         items.append(("Grand Total (Incl. 13% VAT)", f"Rs. {grand_total:,}", True))
-
     items.extend([
         (f"Booking Advance Paid ({row['Adv Method']})", f"Rs. {int(row['Advance']):,}", False),
         (f"Mid Installment Paid ({row['Mid Method']})", f"Rs. {int(row['Mid Payment']):,}", False),
@@ -650,6 +674,7 @@ def sq_calc_package(pkg, tax_pct, adv_pct):
     }
 
 def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
+    """Generates a spacious, clean A4 Quotation PDF with Sarangi logo header."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
@@ -660,29 +685,40 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     pdf.set_fill_color(212, 175, 55)
     pdf.rect(0, 40, 210, 1.5, style="F")
 
-    pdf.set_xy(14, 10)
-    pdf.set_font("Helvetica", "B", 15)
+    text_x = 14
+    if os.path.exists(LOGO_FILE_PATH):
+        try:
+            pdf.image(LOGO_FILE_PATH, x=14, y=8.5, h=22)
+            text_x = 40
+        except Exception:
+            text_x = 14
+
+    pdf.set_xy(text_x, 10)
+    pdf.set_font("Helvetica", "B", 13.5)
     pdf.set_text_color(212, 175, 55)
-    pdf.cell(120, 7, _pdf_safe_text(company_cfg["CompanyName"]), ln=1)
-    pdf.set_x(14)
+    pdf.cell(92, 6.5, _pdf_safe_text(company_cfg["CompanyName"]), ln=1)
+    pdf.set_x(text_x)
     pdf.set_font("Helvetica", "", 8.5)
     pdf.set_text_color(220, 224, 232)
-    pdf.cell(120, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {company_cfg['Phone']}"), ln=1)
+    clean_tel = _clean_phone_text(company_cfg["Phone"])
+    pdf.cell(92, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {clean_tel}"), ln=1)
+    pdf.set_x(text_x)
+    pdf.cell(92, 4.5, _pdf_safe_text(f"Reg: {company_cfg['RegNo']}  |  PAN/VAT: {company_cfg['PanVatNo']}"), ln=1)
 
     cov_side = quote_obj.get("coverageSide", "both")
     cov_lbl = "BRIDE SIDE ONLY" if cov_side == "bride" else ("GROOM SIDE ONLY" if cov_side == "groom" else "BOTH SIDES COVERAGE")
-    pdf.set_xy(130, 10)
+    pdf.set_xy(132, 10)
     pdf.set_font("Helvetica", "B", 12)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(66, 6, "WEDDING QUOTATION", align="R", ln=1)
-    pdf.set_x(130)
+    pdf.cell(64, 6, "WEDDING QUOTATION", align="R", ln=1)
+    pdf.set_x(132)
     pdf.set_font("Helvetica", "B", 8.5)
     pdf.set_text_color(212, 175, 55)
-    pdf.cell(66, 5, _pdf_safe_text(f"{cov_lbl}  |  {quote_obj.get('quoteNumber', '')}"), align="R", ln=1)
-    pdf.set_x(130)
+    pdf.cell(64, 5, _pdf_safe_text(f"{cov_lbl}  |  {quote_obj.get('quoteNumber', '')}"), align="R", ln=1)
+    pdf.set_x(132)
     pdf.set_font("Helvetica", "", 8)
     pdf.set_text_color(220, 224, 232)
-    pdf.cell(66, 5, _pdf_safe_text(f"Valid Until: {quote_obj.get('validUntil', '')}"), align="R", ln=1)
+    pdf.cell(64, 5, _pdf_safe_text(f"Valid Until: {quote_obj.get('validUntil', '')}"), align="R", ln=1)
 
     # Client Block
     bride = quote_obj.get("brideName", "").strip()
@@ -697,13 +733,14 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     pdf.set_y(48)
     pdf.set_fill_color(248, 249, 251)
     pdf.set_draw_color(220, 223, 230)
-    pdf.set_font("Helvetica", "B", 9.5)
+    pdf.set_font("Helvetica", "B", 10)
     pdf.set_text_color(20, 24, 33)
-    pdf.cell(182, 7, _pdf_safe_text(f"  PREPARED FOR: {headline}"), border="LTR", fill=True, ln=1)
+    pdf.cell(182, 7.5, _pdf_safe_text(f"  PREPARED FOR: {headline}"), border="LTR", fill=True, ln=1)
     pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(55, 60, 70)
-    pdf.cell(182, 6, _pdf_safe_text(f"  Phone: {quote_obj.get('phone') or 'N/A'}   |   Venue: {quote_obj.get('venue') or 'TBD'}   |   Dates: {quote_obj.get('dates') or 'TBD'}"), border="LRB", ln=1)
-    pdf.ln(5)
+    c_ph = _clean_phone_text(quote_obj.get("phone", ""))
+    pdf.cell(182, 6.5, _pdf_safe_text(f"  Phone: {c_ph or 'N/A'}   |   Venue: {quote_obj.get('venue') or 'TBD'}"), border="LRB", ln=1)
+    pdf.ln(6)
 
     curr = quote_obj.get("currency", "NPR")
     sym = "Rs. " if curr == "NPR" else f"{curr} "
@@ -712,58 +749,82 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
 
     for idx, pkg in enumerate(pkgs_to_render):
         fin = sq_calc_package(pkg, tax_pct, adv_pct)
-        rec_tag = " [RECOMMENDED]" if pkg.get("recommended") else ""
+        rec_tag = "  [RECOMMENDED]" if pkg.get("recommended") else ""
         hide_rates = (pkg.get("pricingMode") == "fixed" and pkg.get("hideItemRates"))
 
+        # Package Title Bar
         pdf.set_fill_color(15, 19, 28)
         pdf.set_text_color(212, 175, 55)
         pdf.set_font("Helvetica", "B", 10.5)
-        pdf.cell(132, 8.5, _pdf_safe_text(f"  {pkg.get('name', f'Option {idx+1}')}{rec_tag}"), border=1, fill=True)
-        pdf.cell(50, 8.5, _pdf_safe_text(f"{sym}{int(round(fin['grand_total'])):,}  "), border=1, align="R", fill=True, ln=1)
+        pdf.cell(132, 9, _pdf_safe_text(f"  {pkg.get('name', f'Option {idx+1}')}{rec_tag}"), border=1, fill=True)
+        pdf.cell(50, 9, _pdf_safe_text(f"{sym}{int(round(fin['grand_total'])):,}  "), border=1, align="R", fill=True, ln=1)
 
         if pkg.get("subtitle"):
             pdf.set_font("Helvetica", "I", 8.5)
             pdf.set_text_color(80, 85, 95)
             pdf.cell(182, 6, _pdf_safe_text(f"  {pkg.get('subtitle')}"), border="LRB", ln=1)
 
-        for d_idx, day in enumerate(pkg.get("days", [])):
-            pdf.set_fill_color(240, 242, 246)
-            pdf.set_text_color(25, 30, 40)
-            pdf.set_font("Helvetica", "B", 8.5)
-            d_hdr = f"  {day.get('label', f'Day {d_idx+1}')}"
-            if day.get("date"):
-                d_hdr += f"  ({day.get('date')})"
-            pdf.cell(182, 6.5, _pdf_safe_text(d_hdr), border="LRB", fill=True, ln=1)
-
-            for s in day.get("slots", []):
-                if not s.get("title") and not s.get("rate"):
-                    continue
-                amt = float(s.get("qty", 1) or 0) * float(s.get("rate", 0) or 0)
-                s_side = str(s.get("sideTag", "both")).upper()
-                amt_txt = "Included" if hide_rates else f"{sym}{int(round(amt)):,}"
-                pdf.set_font("Helvetica", "", 8.5)
-                pdf.set_text_color(30, 35, 45)
-                title_line = f"  {s.get('title', 'Event')}  [{s_side}]  x{s.get('qty', 1)}"
-                if s.get("eventDate"):
-                    title_line += f"  ({s.get('eventDate')})"
-                pdf.cell(132, 6.5, _pdf_safe_text(title_line), border="LRB")
-                pdf.cell(50, 6.5, _pdf_safe_text(f"{amt_txt}  "), border="LRB", align="R", ln=1)
-
-        summary_line = f"  Advance ({adv_pct}%): {sym}{int(round(fin['adv_amt'])):,}   |   Balance: {sym}{int(round(fin['bal_amt'])):,}"
-        if fin["discount"] > 0:
-            summary_line += f"   |   Discount: -{sym}{int(round(fin['discount'])):,}"
-        if fin["tax_amt"] > 0:
-            summary_line += f"   |   Tax ({tax_pct}%): +{sym}{int(round(fin['tax_amt'])):,}"
-        pdf.set_fill_color(250, 250, 252)
-        pdf.set_font("Helvetica", "B", 8.5)
+        # Clean 4-Column Table Header
+        pdf.set_fill_color(235, 238, 244)
         pdf.set_text_color(30, 35, 45)
-        pdf.cell(182, 7, _pdf_safe_text(summary_line), border=1, fill=True, ln=1)
+        pdf.set_font("Helvetica", "B", 8.5)
+        pdf.cell(42, 7, "  DAY / BS DATE", border="LRB", fill=True)
+        pdf.cell(84, 7, "  EVENT / SERVICE", border="LRB", fill=True)
+        pdf.cell(16, 7, "QTY", border="LRB", align="C", fill=True)
+        pdf.cell(40, 7, "AMOUNT  ", border="LRB", align="R", fill=True, ln=1)
+
+        for d_idx, day in enumerate(pkg.get("days", [])):
+            d_label = day.get("label", f"Day {d_idx+1}")
+            d_bs = day.get("bs_date", "")
+            day_col_txt = f"{d_label} ({d_bs})" if d_bs else d_label
+            slots = [s for s in day.get("slots", []) if s.get("title") or s.get("rate")]
+            if not slots:
+                continue
+            for s_idx, s in enumerate(slots):
+                amt = float(s.get("qty", 1) or 0) * float(s.get("rate", 0) or 0)
+                amt_txt = "Included" if hide_rates else f"{sym}{int(round(amt)):,}"
+                evt_txt = s.get("title", "Event")
+                if cov_side == "both":
+                    evt_txt += f" [{str(s.get('sideTag', 'both')).upper()}]"
+                if s.get("description"):
+                    evt_txt += f" - {s.get('description')}"
+
+                pdf.set_font("Helvetica", "B" if s_idx == 0 else "", 8.5)
+                pdf.set_text_color(30, 35, 45)
+                pdf.cell(42, 7.5, _pdf_safe_text(f"  {day_col_txt if s_idx == 0 else ''}"), border="LRB")
+                pdf.set_font("Helvetica", "", 8.5)
+                pdf.cell(84, 7.5, _pdf_safe_text(f"  {evt_txt[:54]}"), border="LRB")
+                pdf.cell(16, 7.5, _pdf_safe_text(f"x{int(s.get('qty', 1))}"), border="LRB", align="C")
+                pdf.cell(40, 7.5, _pdf_safe_text(f"{amt_txt}  "), border="LRB", align="R", ln=1)
+
+        # Clean Right-Aligned Financial Summary Block (zero awkward wrapping)
+        summary_rows = [("Subtotal", f"{sym}{int(round(fin['base_sub'])):,}", False)]
+        if fin["discount"] > 0:
+            summary_rows.append(("Discount", f"-{sym}{int(round(fin['discount'])):,}", False))
+        if fin["tax_amt"] > 0:
+            summary_rows.append((f"Tax / VAT ({tax_pct:g}%)", f"+{sym}{int(round(fin['tax_amt'])):,}", False))
+        summary_rows.append(("Grand Total", f"{sym}{int(round(fin['grand_total'])):,}", True))
+        summary_rows.append((f"Booking Advance ({adv_pct:g}%)", f"{sym}{int(round(fin['adv_amt'])):,}", False))
+        summary_rows.append(("Remaining Balance", f"{sym}{int(round(fin['bal_amt'])):,}", False))
 
         if cov_side == "both" and quote_obj.get("showSideSplit"):
-            pdf.set_font("Helvetica", "", 8.5)
-            pdf.cell(182, 6, _pdf_safe_text(f"  Bride Side Share: {sym}{int(round(fin['bride_share'])):,}   |   Groom Side Share: {sym}{int(round(fin['groom_share'])):,}"), border="LRB", ln=1)
+            summary_rows.append(("Bride Side Share", f"{sym}{int(round(fin['bride_share'])):,}", False))
+            summary_rows.append(("Groom Side Share", f"{sym}{int(round(fin['groom_share'])):,}", False))
 
-        pdf.ln(5)
+        for lbl, val_str, is_hl in summary_rows:
+            pdf.set_x(112)
+            if is_hl:
+                pdf.set_fill_color(242, 244, 248)
+                pdf.set_font("Helvetica", "B", 9)
+                pdf.set_text_color(15, 23, 42)
+            else:
+                pdf.set_fill_color(252, 252, 253)
+                pdf.set_font("Helvetica", "", 8.5)
+                pdf.set_text_color(55, 60, 70)
+            pdf.cell(44, 6.5, _pdf_safe_text(f"  {lbl}"), border="LRB", fill=True)
+            pdf.cell(40, 6.5, _pdf_safe_text(f"{val_str}  "), border="LRB", align="R", fill=True, ln=1)
+
+        pdf.ln(6)
 
     # Terms & Signature
     terms_txt = str(quote_obj.get("terms", "") or "").strip()
@@ -812,7 +873,11 @@ if not settings_df.empty:
     for _, r in settings_df.iterrows():
         k = str(r.get('Key', '')).strip()
         v = str(r.get('Value', '')).strip()
-        if k in company_cfg and v and v.lower() != 'nan':
+        if k == 'Phone' and v and v.lower() != 'nan':
+            cleaned_ph = _clean_phone_text(v)
+            if cleaned_ph:
+                company_cfg['Phone'] = cleaned_ph
+        elif k in company_cfg and v and v.lower() != 'nan':
             company_cfg[k] = v
         elif k == 'SahitCustomJSON' and v and v.lower() != 'nan':
             try:
@@ -856,7 +921,13 @@ def save_settings_state(sahit_list=None, port_list=None, sq_list=None):
     s_list = custom_sahit_records if sahit_list is None else sahit_list
     p_list = portfolio_items if port_list is None else port_list
     q_list = saved_studio_quotes if sq_list is None else sq_list
-    rows_to_save = [{'Key': k, 'Value': v} for k, v in company_cfg.items()]
+    rows_to_save = []
+    for k, v in company_cfg.items():
+        if k == 'Phone':
+            clean_p = _clean_phone_text(v)
+            rows_to_save.append({'Key': k, 'Value': f"'{clean_p}" if clean_p else ""})
+        else:
+            rows_to_save.append({'Key': k, 'Value': v})
     rows_to_save.append({'Key': 'SahitCustomJSON', 'Value': json.dumps(s_list)})
     rows_to_save.append({'Key': 'PortfolioJSON', 'Value': json.dumps(p_list)})
     rows_to_save.append({'Key': 'StudioQuoteJSON', 'Value': json.dumps(q_list)})
@@ -1011,7 +1082,7 @@ st.markdown(f"""
             </svg>
             {company_cfg['CompanyName']}
         </p>
-        <p class="brand-subtitle">{company_cfg['Address']} &nbsp;•&nbsp; Reg: {company_cfg['RegNo']} &nbsp;•&nbsp; PAN/VAT: {company_cfg['PanVatNo']}</p>
+        <p class="brand-subtitle">{company_cfg['Address']} &nbsp;•&nbsp; Tel: {company_cfg['Phone']} &nbsp;•&nbsp; Reg: {company_cfg['RegNo']} &nbsp;•&nbsp; PAN/VAT: {company_cfg['PanVatNo']}</p>
     </div>
     <div>
         <span class="badge-gold">STUDIO OS v2.0</span>
@@ -1044,7 +1115,7 @@ if is_mobile:
 else:
     with st.sidebar:
         try:
-            st.image("Sarangi white logo.png", use_container_width=True)
+            st.image(LOGO_FILE_PATH, use_container_width=True)
         except Exception:
             pass
         st.caption("NAVIGATION")
@@ -1116,7 +1187,7 @@ if active_module == "dashboard":
                 if not bookings_df.empty:
                     b_match = bookings_df[bookings_df['Booking ID'].astype(str).str.strip() == br_bid]
                     if not b_match.empty:
-                        br_phone = str(b_match.iloc[0].get('Phone', '') or '').strip()
+                        br_phone = _clean_phone_text(b_match.iloc[0].get('Phone', ''))
                         br_due = int(max(b_match.iloc[0].get('Remaining', 0), 0))
 
                 crew_names = []
@@ -1222,7 +1293,7 @@ if active_module == "dashboard":
             if 0 <= days_away <= 14 and years_married >= 1:
                 anniv_hits.append({
                     "Client": str(wr.get('Client', '')).strip(),
-                    "Phone": str(wr.get('Phone', '') or '').strip(),
+                    "Phone": _clean_phone_text(wr.get('Phone', '')),
                     "Anniversary Date": target_anniv.strftime("%Y-%m-%d"),
                     "Years": years_married,
                     "Days Away": days_away
@@ -1271,11 +1342,11 @@ if active_module == "dashboard":
             st.plotly_chart(fig2, use_container_width=True)
 
 # ==========================================
-# MODULE 1C: STUDIOQUOTE PRO (MULTI-DAY, MULTI-PACKAGE, CLOUD SYNC)
+# MODULE 1C: STUDIOQUOTE PRO (DYNAMIC SIDES + BS CALENDAR + LOGO PDF)
 # ==========================================
 elif active_module == "studio_quote":
     st.subheader("StudioQuote Pro — Multi-Day Quotation Builder")
-    st.caption("Build custom Bride/Groom/Joint wedding quotations with multi-day slots, package comparisons, Google Sheets cloud sync, WhatsApp summary, and branded A4 PDF export.")
+    st.caption("Select Bride Side, Groom Side, or Both Sides to adapt every section automatically. Choose Nepali BS dates with the clickable calendar picker and export a clean logo-branded A4 PDF.")
 
     if "sq_active" not in st.session_state:
         st.session_state["sq_active"] = {
@@ -1286,12 +1357,11 @@ elif active_module == "studio_quote":
             "groomName": "",
             "phone": "",
             "venue": "",
-            "dates": "",
             "quoteNumber": f"SMH-2026-{str(len(saved_studio_quotes) + 1).zfill(3)}",
             "validUntil": str(date.today() + timedelta(days=30)),
             "currency": "NPR",
             "taxPercent": 0,
-            "advancePercent": 40,
+            "advancePercent": 25,
             "displayMode": "compare",
             "terms": "1. Booking is confirmed upon advance payment.\n2. Balance due prior to final album/video delivery.\n3. Travel/accommodation outside Kathmandu billed separately.",
             "packages": [
@@ -1309,13 +1379,12 @@ elif active_module == "studio_quote":
                         {
                             "id": str(uuid.uuid4())[:6],
                             "label": "Day 1",
-                            "date": "",
+                            "bs_date": str(nepali_datetime.date.today()),
                             "slots": [
                                 {
                                     "id": str(uuid.uuid4())[:6],
                                     "title": "",
                                     "description": "",
-                                    "eventDate": "",
                                     "sideTag": "both",
                                     "qty": 1,
                                     "rate": 0
@@ -1354,7 +1423,7 @@ elif active_module == "studio_quote":
     sq_tab1, sq_tab2, sq_tab3, sq_tab4 = st.tabs([
         ":material/person: 1. Client & Side",
         ":material/layers: 2. Packages",
-        ":material/event_note: 3. Multi-Day Events & Slots",
+        ":material/event_note: 3. Multi-Day Events & BS Dates",
         ":material/picture_as_pdf: 4. Export & Save"
     ])
 
@@ -1368,26 +1437,47 @@ elif active_module == "studio_quote":
             format_func=lambda x: c_side_map[x],
             horizontal=True
         )
-        sq["coverageSide"] = new_side
+        if new_side != cur_side:
+            sq["coverageSide"] = new_side
+            # Lock all packages & slots to the chosen single side automatically
+            if new_side in ["bride", "groom"]:
+                sq["showSideSplit"] = False
+                for p in sq.get("packages", []):
+                    p["side"] = new_side
+                    for d in p.get("days", []):
+                        for s in d.get("slots", []):
+                            s["sideTag"] = new_side
+            st.rerun()
+
         if new_side == "both":
             sq["showSideSplit"] = st.checkbox("Show Bride vs. Groom Cost Split on PDF", value=bool(sq.get("showSideSplit", False)))
+            s1, s2 = st.columns(2)
+            sq["brideName"] = s1.text_input("Bride / Bride Family Name", value=sq.get("brideName", ""), placeholder="e.g. Ananya Sharma")
+            sq["groomName"] = s2.text_input("Groom / Groom Family Name", value=sq.get("groomName", ""), placeholder="e.g. Aarav Adhikari")
+        elif new_side == "bride":
+            sq["groomName"] = ""
+            sq["brideName"] = st.text_input("Bride / Bride Family Name *", value=sq.get("brideName", ""), placeholder="e.g. Reema Bk")
+        else:
+            sq["brideName"] = ""
+            sq["groomName"] = st.text_input("Groom / Groom Family Name *", value=sq.get("groomName", ""), placeholder="e.g. Aarav Adhikari")
 
-        s1, s2 = st.columns(2)
-        sq["brideName"] = s1.text_input("Bride / Bride Family Name", value=sq.get("brideName", ""), placeholder="e.g. Ananya Sharma")
-        sq["groomName"] = s2.text_input("Groom / Groom Family Name", value=sq.get("groomName", ""), placeholder="e.g. Aarav Adhikari")
         s3, s4 = st.columns(2)
-        sq["phone"] = s3.text_input("Client Phone / WhatsApp", value=sq.get("phone", ""), placeholder="+977 98XXXXXXXX")
-        sq["venue"] = s4.text_input("Venue / City", value=sq.get("venue", ""), placeholder="e.g. Kathmandu / Pokhara")
-        s5, s6, s7 = st.columns(3)
-        sq["dates"] = s5.text_input("Event Dates", value=sq.get("dates", ""), placeholder="e.g. Mangsir 26-28, 2083")
-        sq["quoteNumber"] = s6.text_input("Quote Number", value=sq.get("quoteNumber", "SMH-2026-001"))
-        sq["validUntil"] = s7.text_input("Valid Until (YYYY-MM-DD)", value=sq.get("validUntil", str(date.today() + timedelta(days=30))))
+        sq["phone"] = s3.text_input("Client Phone / WhatsApp", value=sq.get("phone", ""), placeholder="98XXXXXXXX")
+        sq["venue"] = s4.text_input("Venue / City", value=sq.get("venue", ""), placeholder="e.g. Kathmandu")
+
+        s5, s6 = st.columns(2)
+        sq["quoteNumber"] = s5.text_input("Quote Number", value=sq.get("quoteNumber", "SMH-2026-001"))
+        try:
+            init_valid = date.fromisoformat(str(sq.get("validUntil", "")))
+        except Exception:
+            init_valid = date.today() + timedelta(days=30)
+        sq["validUntil"] = str(s6.date_input("Valid Until", value=init_valid))
 
     with sq_tab2:
         pc_top1, pc_top2, pc_top3 = st.columns([1.4, 1.4, 1.2])
         sq["currency"] = pc_top1.selectbox("Currency", ["NPR", "INR", "USD", "EUR", "GBP", "AUD"], index=["NPR", "INR", "USD", "EUR", "GBP", "AUD"].index(sq.get("currency", "NPR")))
         sq["taxPercent"] = pc_top2.number_input("Tax / VAT (%)", min_value=0.0, max_value=100.0, value=float(sq.get("taxPercent", 0)), step=1.0)
-        sq["advancePercent"] = pc_top3.number_input("Advance (%)", min_value=0.0, max_value=100.0, value=float(sq.get("advancePercent", 40)), step=5.0)
+        sq["advancePercent"] = pc_top3.number_input("Advance (%)", min_value=0.0, max_value=100.0, value=float(sq.get("advancePercent", 25)), step=5.0)
 
         sq["displayMode"] = st.radio(
             "PDF Display Mode",
@@ -1410,7 +1500,7 @@ elif active_module == "studio_quote":
                 "hideItemRates": False,
                 "recommended": False,
                 "discount": 0,
-                "days": [{"id": str(uuid.uuid4())[:6], "label": "Day 1", "date": "", "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "eventDate": "", "sideTag": sq.get("coverageSide", "both"), "qty": 1, "rate": 0}]}]
+                "days": [{"id": str(uuid.uuid4())[:6], "label": "Day 1", "bs_date": str(nepali_datetime.date.today()), "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq.get("coverageSide", "both"), "qty": 1, "rate": 0}]}]
             })
             st.rerun()
 
@@ -1418,11 +1508,18 @@ elif active_module == "studio_quote":
         for p_idx, pkg in enumerate(sq["packages"]):
             fin = sq_calc_package(pkg, sq["taxPercent"], sq["advancePercent"])
             with st.expander(f"Option {p_idx+1}: {pkg.get('name', 'Package')} — {sq['currency']} {int(round(fin['grand_total'])):,}", expanded=(p_idx == 0)):
-                r1, r2, r3 = st.columns([2, 1, 1])
-                pkg["name"] = r1.text_input("Package Name", value=pkg.get("name", ""), key=f"sq_pn_{pkg['id']}")
-                pkg["side"] = r2.selectbox("Package Side", ["both", "bride", "groom"], index=["both", "bride", "groom"].index(pkg.get("side", "both")), key=f"sq_ps_{pkg['id']}")
-                pkg["recommended"] = r3.checkbox("Recommended", value=bool(pkg.get("recommended", False)), key=f"sq_pr_{pkg['id']}")
-                pkg["subtitle"] = st.text_input("Subtitle / Highlight", value=pkg.get("subtitle", ""), key=f"sq_psub_{pkg['id']}")
+                if sq["coverageSide"] == "both":
+                    r1, r2, r3 = st.columns([2, 1, 1])
+                    pkg["name"] = r1.text_input("Package Name", value=pkg.get("name", ""), key=f"sq_pn_{pkg['id']}")
+                    pkg["side"] = r2.selectbox("Package Side", ["both", "bride", "groom"], index=["both", "bride", "groom"].index(pkg.get("side", "both")), key=f"sq_ps_{pkg['id']}")
+                    pkg["recommended"] = r3.checkbox("Recommended", value=bool(pkg.get("recommended", False)), key=f"sq_pr_{pkg['id']}")
+                else:
+                    r1, r3 = st.columns([3, 1])
+                    pkg["name"] = r1.text_input("Package Name", value=pkg.get("name", ""), key=f"sq_pn_{pkg['id']}")
+                    pkg["side"] = sq["coverageSide"]
+                    pkg["recommended"] = r3.checkbox("Recommended", value=bool(pkg.get("recommended", False)), key=f"sq_pr_{pkg['id']}")
+
+                pkg["subtitle"] = st.text_input("Subtitle / Highlight", value=pkg.get("subtitle", ""), placeholder="e.g. Full Wedding Coverage", key=f"sq_psub_{pkg['id']}")
 
                 pm1, pm2, pm3 = st.columns([1.2, 1.2, 1.2])
                 pkg["pricingMode"] = pm1.selectbox("Pricing Mode", ["auto", "fixed"], index=0 if pkg.get("pricingMode", "auto") == "auto" else 1, format_func=lambda x: "Sum of Items" if x == "auto" else "Fixed Package Price", key=f"sq_pm_{pkg['id']}")
@@ -1442,45 +1539,60 @@ elif active_module == "studio_quote":
         active_p_idx = pkg_names.index(sel_pkg_lbl)
         active_pkg = sq["packages"][active_p_idx]
 
-        d_btn_c1, d_btn_c2 = st.columns([1.2, 3])
+        d_btn_c1, _ = st.columns([1.2, 3])
         if d_btn_c1.button("Add Day", icon=":material/add_circle:", type="primary"):
             next_d = len(active_pkg["days"]) + 1
             active_pkg["days"].append({
                 "id": str(uuid.uuid4())[:6],
                 "label": f"Day {next_d}",
-                "date": "",
-                "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "eventDate": "", "sideTag": active_pkg.get("side", "both"), "qty": 1, "rate": 0}]
+                "bs_date": str(nepali_datetime.date.today()),
+                "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq["coverageSide"], "qty": 1, "rate": 0}]
             })
             st.rerun()
 
         for d_idx, day in enumerate(active_pkg["days"]):
-            with st.expander(f"{day.get('label', f'Day {d_idx+1}')} {('— ' + day['date']) if day.get('date') else ''}", expanded=True):
-                dh1, dh2, dh3 = st.columns([1.5, 1.5, 0.8])
+            cur_bs_str = str(day.get("bs_date") or nepali_datetime.date.today())
+            with st.expander(f"{day.get('label', f'Day {d_idx+1}')} — {cur_bs_str} BS", expanded=True):
+                dh1, dh2 = st.columns([2, 1])
                 day["label"] = dh1.text_input("Day Label", value=day.get("label", f"Day {d_idx+1}"), key=f"sq_dl_{day['id']}")
-                day["date"] = dh2.text_input("Day Date (Optional)", value=day.get("date", ""), placeholder="e.g. Mangsir 26", key=f"sq_dd_{day['id']}")
                 if len(active_pkg["days"]) > 1:
-                    if dh3.button("Remove Day", key=f"sq_drem_{day['id']}"):
+                    if dh2.button("Remove Day", icon=":material/delete:", key=f"sq_drem_{day['id']}"):
                         active_pkg["days"].pop(d_idx)
                         st.rerun()
 
+                # Clickable BS Date Picker (no manual typing)
+                try:
+                    parts = [int(x) for x in cur_bs_str.split("-")]
+                    init_ad_for_day = nepali_datetime.date(parts[0], parts[1], parts[2]).to_datetime_date()
+                except Exception:
+                    init_ad_for_day = date.today()
+                _, picked_bs_str = ad_bs_picker(f"Select Date for {day['label']}", f"sq_day_{day['id']}", default_date=init_ad_for_day)
+                day["bs_date"] = picked_bs_str
+
                 for s_idx, slot in enumerate(day["slots"]):
                     st.markdown(f"**Slot {s_idx+1}**")
-                    sl1, sl2, sl3, sl4 = st.columns([2, 1.1, 0.7, 1])
-                    slot["title"] = sl1.text_input("Event / Service Title", value=slot.get("title", ""), placeholder="e.g. Wedding Photography & Cinema", key=f"sq_st_{slot['id']}")
-                    slot["sideTag"] = sl2.selectbox("Side", ["both", "bride", "groom"], index=["both", "bride", "groom"].index(slot.get("sideTag", "both")), key=f"sq_ss_{slot['id']}")
-                    slot["qty"] = sl3.number_input("Qty", min_value=1, value=int(slot.get("qty", 1)), step=1, key=f"sq_sq_{slot['id']}")
-                    slot["rate"] = sl4.number_input(f"Rate ({sq['currency']})", min_value=0.0, value=float(slot.get("rate", 0)), step=1000.0, key=f"sq_sr_{slot['id']}")
+                    if sq["coverageSide"] == "both":
+                        sl1, sl2, sl3, sl4 = st.columns([2, 1.1, 0.7, 1])
+                        slot["title"] = sl1.text_input("Event / Service Title", value=slot.get("title", ""), placeholder="e.g. Haldi / Wedding Day", key=f"sq_st_{slot['id']}")
+                        slot["sideTag"] = sl2.selectbox("Side", ["both", "bride", "groom"], index=["both", "bride", "groom"].index(slot.get("sideTag", "both")), key=f"sq_ss_{slot['id']}")
+                        slot["qty"] = sl3.number_input("Qty", min_value=1, value=int(slot.get("qty", 1)), step=1, key=f"sq_sq_{slot['id']}")
+                        slot["rate"] = sl4.number_input(f"Rate ({sq['currency']})", min_value=0.0, value=float(slot.get("rate", 0)), step=1000.0, key=f"sq_sr_{slot['id']}")
+                    else:
+                        sl1, sl3, sl4 = st.columns([2.6, 0.8, 1.2])
+                        slot["title"] = sl1.text_input("Event / Service Title", value=slot.get("title", ""), placeholder="e.g. Haldi / Wedding Day", key=f"sq_st_{slot['id']}")
+                        slot["sideTag"] = sq["coverageSide"]
+                        slot["qty"] = sl3.number_input("Qty", min_value=1, value=int(slot.get("qty", 1)), step=1, key=f"sq_sq_{slot['id']}")
+                        slot["rate"] = sl4.number_input(f"Rate ({sq['currency']})", min_value=0.0, value=float(slot.get("rate", 0)), step=1000.0, key=f"sq_sr_{slot['id']}")
 
-                    sl5, sl6, sl7 = st.columns([2, 1.2, 0.6])
+                    sl5, sl6 = st.columns([3.6, 0.6])
                     slot["description"] = sl5.text_input("Description / Notes", value=slot.get("description", ""), placeholder="Optional deliverables / crew notes", key=f"sq_sd_{slot['id']}")
-                    slot["eventDate"] = sl6.text_input("Date Note", value=slot.get("eventDate", ""), placeholder="Optional date", key=f"sq_sed_{slot['id']}")
                     if len(day["slots"]) > 1:
-                        if sl7.button("X", key=f"sq_sdel_{slot['id']}", help="Delete slot"):
+                        if sl6.button("X", key=f"sq_sdel_{slot['id']}", help="Delete slot"):
                             day["slots"].pop(s_idx)
                             st.rerun()
 
                 if st.button(f"Add Slot to {day.get('label', f'Day {d_idx+1}')}", icon=":material/add:", key=f"sq_sadd_{day['id']}"):
-                    day["slots"].append({"id": str(uuid.uuid4())[:6], "title": "", "description": "", "eventDate": "", "sideTag": active_pkg.get("side", "both"), "qty": 1, "rate": 0})
+                    day["slots"].append({"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq["coverageSide"], "qty": 1, "rate": 0})
                     st.rerun()
 
     with sq_tab4:
@@ -1509,24 +1621,29 @@ elif active_module == "studio_quote":
                 use_container_width=True
             )
 
-        # WhatsApp Copy Summary
         sym = "Rs. " if sq["currency"] == "NPR" else f"{sq['currency']} "
+        cov_txt = "Bride Side Only" if sq["coverageSide"] == "bride" else ("Groom Side Only" if sq["coverageSide"] == "groom" else "Both Sides Coverage")
+        c_title = sq.get("brideName") if sq["coverageSide"] == "bride" else (sq.get("groomName") if sq["coverageSide"] == "groom" else f"{sq.get('brideName') or ''} & {sq.get('groomName') or ''}".strip(" &"))
         wa_lines = [
-            f"*{company_cfg['CompanyName']} — WEDDING QUOTATION*",
-            f"Ref: {sq.get('quoteNumber')}",
-            f"Client: {sq.get('brideName') or ''} {sq.get('groomName') or ''}".strip(),
+            f"*{company_cfg['CompanyName']} — WEDDING QUOTATION ({cov_txt})*",
+            f"Ref: {sq.get('quoteNumber')} | Valid Until: {sq.get('validUntil')}",
+            f"Client: {c_title or 'Valued Client'}",
         ]
         if sq.get("venue"):
             wa_lines.append(f"Venue: {sq.get('venue')}")
-        if sq.get("dates"):
-            wa_lines.append(f"Dates: {sq.get('dates')}")
         wa_lines.append("")
         for i, p in enumerate(pkgs_out):
             fin = sq_calc_package(p, sq["taxPercent"], sq["advancePercent"])
             wa_lines.append(f"*{i+1}. {p.get('name')}*{' (Recommended)' if p.get('recommended') else ''}")
-            wa_lines.append(f"Total: {sym}{int(round(fin['grand_total'])):,} (Advance {sq['advancePercent']}%: {sym}{int(round(fin['adv_amt'])):,})")
+            for d in p.get("days", []):
+                d_str = f"{d.get('label')} ({d.get('bs_date')} BS)" if d.get("bs_date") else d.get("label")
+                for s in d.get("slots", []):
+                    if s.get("title"):
+                        wa_lines.append(f"• {d_str}: {s.get('title')} x{s.get('qty', 1)}")
+            wa_lines.append(f"*Total: {sym}{int(round(fin['grand_total'])):,}* (Advance {sq['advancePercent']:g}%: {sym}{int(round(fin['adv_amt'])):,})")
             wa_lines.append("")
-        st.text_area("Copy WhatsApp Quotation Summary", value="\n".join(wa_lines), height=220)
+        wa_lines.append(f"Contact: {company_cfg['Phone']}")
+        st.text_area("Copy WhatsApp Quotation Summary", value="\n".join(wa_lines), height=230)
 
 # ==========================================
 # MODULE 1A: CLIENT PORTFOLIO GALLERY
@@ -1863,7 +1980,7 @@ elif active_module == "clients":
             client_row = filtered_clients.iloc[sel_idx]
             b_id = str(client_row['Booking ID']).strip()
             c_name = str(client_row['Client']).strip()
-            c_phone = str(client_row.get('Phone', '') or '').strip()
+            c_phone = _clean_phone_text(client_row.get('Phone', ''))
 
             c_events = events_df[events_df['Booking ID'].astype(str).str.strip() == b_id].copy() if not events_df.empty else pd.DataFrame(columns=EVENT_COLS)
             c_crew = crew_df[crew_df['Booking ID'].astype(str).str.strip() == b_id].copy() if not crew_df.empty else pd.DataFrame(columns=CREW_COLS)
@@ -2376,16 +2493,17 @@ elif active_module == "setup":
         sc3, sc4, sc5 = st.columns(3)
         s_reg = sc3.text_input("OCR Registration No.", value=company_cfg['RegNo'])
         s_pan = sc4.text_input("PAN / VAT Number", value=company_cfg['PanVatNo'])
-        s_phone = sc5.text_input("Studio Contact Phone", value=company_cfg['Phone'])
+        s_phone = sc5.text_input("Official Studio Contact Phone", value=_clean_phone_text(company_cfg['Phone']), help="Saved safely as plain text so Google Sheets will not add a minus sign or revert it.")
         s_goal = st.number_input("Monthly Revenue Target (NPR)", min_value=10000, value=int(float(company_cfg['MonthlyTarget'])), step=25000)
 
         if st.form_submit_button("Save Company Settings", icon=":material/save:", type="primary", use_container_width=True):
+            clean_phone_save = _clean_phone_text(s_phone)
             rows_to_save = [
                 {'Key': 'CompanyName', 'Value': s_name.strip()},
                 {'Key': 'Address', 'Value': s_addr.strip()},
                 {'Key': 'RegNo', 'Value': s_reg.strip()},
                 {'Key': 'PanVatNo', 'Value': s_pan.strip()},
-                {'Key': 'Phone', 'Value': s_phone.strip()},
+                {'Key': 'Phone', 'Value': f"'{clean_phone_save}" if clean_phone_save else ""},
                 {'Key': 'MonthlyTarget', 'Value': str(int(s_goal))}
             ]
             if custom_sahit_records:
@@ -2398,7 +2516,7 @@ elif active_module == "setup":
             try:
                 conn.update(worksheet="Settings", data=new_settings)
                 st.cache_data.clear()
-                st.success("Company details & monthly target updated!", icon=":material/check_circle:")
+                st.success("Company details & official phone saved!", icon=":material/check_circle:")
                 st.rerun()
             except Exception:
                 conn.create(worksheet="Settings", data=new_settings)
@@ -2415,12 +2533,19 @@ elif active_module == "setup":
         try:
             st.cache_data.clear()
             conn.reset()
+            safe_settings_rows = []
+            for k, v in company_cfg.items():
+                if k == 'Phone':
+                    cp = _clean_phone_text(v)
+                    safe_settings_rows.append({'Key': k, 'Value': f"'{cp}" if cp else ""})
+                else:
+                    safe_settings_rows.append({'Key': k, 'Value': v})
             tables = {
                 "Bookings": pd.DataFrame(columns=BOOKING_COLS),
                 "Events": pd.DataFrame(columns=EVENT_COLS),
                 "Transactions": pd.DataFrame(columns=TX_COLS),
                 "Crew": pd.DataFrame(columns=CREW_COLS),
-                "Settings": pd.DataFrame([{'Key': k, 'Value': v} for k, v in company_cfg.items()])
+                "Settings": pd.DataFrame(safe_settings_rows)
             }
             for sheet_name, df_init in tables.items():
                 time.sleep(1.1)
