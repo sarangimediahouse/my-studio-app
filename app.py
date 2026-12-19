@@ -19,8 +19,8 @@ user_agent = st.context.headers.get("User-Agent", "")
 is_mobile = any(x in user_agent for x in ["Mobile", "Android", "iPhone", "iPad"])
 
 st.set_page_config(
-    page_title="Sarangi Media House Pvt. Ltd. | Studio OS v2",
-    page_icon=":material/movie_filter:",
+    page_title="Sarangi Media House",
+    page_icon="Sarangi white logo.png",
     layout="wide",
     initial_sidebar_state="collapsed" if is_mobile else "expanded"
 )
@@ -29,7 +29,13 @@ st.set_page_config(
 # 2. LUXURY OBSIDIAN & CHAMPAGNE-GOLD STUDIO UI
 # ==========================================
 st.markdown("""
+st.markdown("""
 <style>
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    [data-testid="stToolbar"] {visibility: hidden !important;}
+    [data-testid="stDecoration"] {display: none !important;}
+
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 
     html, body, [class*="css"] {
