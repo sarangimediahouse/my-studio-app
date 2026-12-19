@@ -633,6 +633,22 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
 # ==========================================
 # STUDIOQUOTE PRO HELPERS (CALCULATION + PDF)
 # ==========================================
+def sq_format_deliverables(pkg):
+    """Returns a clean list of 'Item (xQty)' strings for a package."""
+    items = []
+    d_map = pkg.get("deliverables", {})
+    if isinstance(d_map, dict):
+        for label, default_chk, default_qty, _ in BOOKING_DELIV_CATALOG:
+            entry = d_map.get(label)
+            if isinstance(entry, dict) and entry.get("enabled"):
+                qty = int(entry.get("qty", 1) or 1)
+                items.append(f"{label} (x{qty})")
+    extra_name = str(pkg.get("extra_deliv_name", "") or "").strip()
+    if extra_name:
+        extra_qty = int(pkg.get("extra_deliv_qty", 1) or 1)
+        items.append(f"{extra_name} (x{extra_qty})")
+    return items
+
 def sq_calc_package(pkg, tax_pct, adv_pct):
     all_slots = []
     for d in pkg.get("days", []):
@@ -674,7 +690,7 @@ def sq_calc_package(pkg, tax_pct, adv_pct):
     }
 
 def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
-    """Generates a spacious, clean A4 Quotation PDF with Sarangi logo header."""
+    """Generates a spacious, clean A4 Quotation PDF with Sarangi logo header and deliverables."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
@@ -745,7 +761,7 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     curr = quote_obj.get("currency", "NPR")
     sym = "Rs. " if curr == "NPR" else f"{curr} "
     tax_pct = quote_obj.get("taxPercent", 0)
-    adv_pct = quote_obj.get("advancePercent", 40)
+    adv_pct = quote_obj.get("advancePercent", 25)
 
     for idx, pkg in enumerate(pkgs_to_render):
         fin = sq_calc_package(pkg, tax_pct, adv_pct)
@@ -797,7 +813,18 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
                 pdf.cell(16, 7.5, _pdf_safe_text(f"x{int(s.get('qty', 1))}"), border="LRB", align="C")
                 pdf.cell(40, 7.5, _pdf_safe_text(f"{amt_txt}  "), border="LRB", align="R", ln=1)
 
-        # Clean Right-Aligned Financial Summary Block (zero awkward wrapping)
+        # Included Deliverables Box (Albums, Frames, Highlight, Full Video, USB, etc.)
+        deliv_list = sq_format_deliverables(pkg)
+        if deliv_list:
+            pdf.set_fill_color(248, 249, 251)
+            pdf.set_text_color(30, 35, 45)
+            pdf.set_font("Helvetica", "B", 8.5)
+            pdf.cell(182, 6, "  INCLUDED DELIVERABLES:", border="LR", fill=True, ln=1)
+            pdf.set_font("Helvetica", "", 8.5)
+            pdf.set_text_color(55, 60, 70)
+            pdf.multi_cell(182, 5.5, _pdf_safe_text("  " + ",  ".join(deliv_list)), border="LRB", fill=True)
+
+        # Clean Right-Aligned Financial Summary Block
         summary_rows = [("Subtotal", f"{sym}{int(round(fin['base_sub'])):,}", False)]
         if fin["discount"] > 0:
             summary_rows.append(("Discount", f"-{sym}{int(round(fin['discount'])):,}", False))
@@ -1342,11 +1369,17 @@ if active_module == "dashboard":
             st.plotly_chart(fig2, use_container_width=True)
 
 # ==========================================
-# MODULE 1C: STUDIOQUOTE PRO (DYNAMIC SIDES + BS CALENDAR + LOGO PDF)
+# MODULE 1C: STUDIOQUOTE PRO (DYNAMIC SIDES + BS CALENDAR + DELIVERABLES + LOGO PDF)
 # ==========================================
 elif active_module == "studio_quote":
     st.subheader("StudioQuote Pro — Multi-Day Quotation Builder")
-    st.caption("Select Bride Side, Groom Side, or Both Sides to adapt every section automatically. Choose Nepali BS dates with the clickable calendar picker and export a clean logo-branded A4 PDF.")
+    st.caption("Select Bride Side, Groom Side, or Both Sides to adapt every section automatically. Choose Nepali BS dates, pick included deliverables (albums, frames, highlight, full video, USB), and export a clean logo-branded A4 PDF.")
+
+    def _default_deliv_dict():
+        return {
+            label: {"enabled": bool(default_chk), "qty": int(default_qty)}
+            for label, default_chk, default_qty, _ in BOOKING_DELIV_CATALOG
+        }
 
     if "sq_active" not in st.session_state:
         st.session_state["sq_active"] = {
@@ -1375,6 +1408,9 @@ elif active_module == "studio_quote":
                     "hideItemRates": False,
                     "recommended": True,
                     "discount": 0,
+                    "deliverables": _default_deliv_dict(),
+                    "extra_deliv_name": "",
+                    "extra_deliv_qty": 1,
                     "days": [
                         {
                             "id": str(uuid.uuid4())[:6],
@@ -1422,7 +1458,7 @@ elif active_module == "studio_quote":
 
     sq_tab1, sq_tab2, sq_tab3, sq_tab4 = st.tabs([
         ":material/person: 1. Client & Side",
-        ":material/layers: 2. Packages",
+        ":material/layers: 2. Packages & Deliverables",
         ":material/event_note: 3. Multi-Day Events & BS Dates",
         ":material/picture_as_pdf: 4. Export & Save"
     ])
@@ -1439,7 +1475,6 @@ elif active_module == "studio_quote":
         )
         if new_side != cur_side:
             sq["coverageSide"] = new_side
-            # Lock all packages & slots to the chosen single side automatically
             if new_side in ["bride", "groom"]:
                 sq["showSideSplit"] = False
                 for p in sq.get("packages", []):
@@ -1500,12 +1535,17 @@ elif active_module == "studio_quote":
                 "hideItemRates": False,
                 "recommended": False,
                 "discount": 0,
+                "deliverables": _default_deliv_dict(),
+                "extra_deliv_name": "",
+                "extra_deliv_qty": 1,
                 "days": [{"id": str(uuid.uuid4())[:6], "label": "Day 1", "bs_date": str(nepali_datetime.date.today()), "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq.get("coverageSide", "both"), "qty": 1, "rate": 0}]}]
             })
             st.rerun()
 
         st.divider()
         for p_idx, pkg in enumerate(sq["packages"]):
+            if "deliverables" not in pkg or not isinstance(pkg.get("deliverables"), dict):
+                pkg["deliverables"] = _default_deliv_dict()
             fin = sq_calc_package(pkg, sq["taxPercent"], sq["advancePercent"])
             with st.expander(f"Option {p_idx+1}: {pkg.get('name', 'Package')} — {sq['currency']} {int(round(fin['grand_total'])):,}", expanded=(p_idx == 0)):
                 if sq["coverageSide"] == "both":
@@ -1527,6 +1567,48 @@ elif active_module == "studio_quote":
                     pkg["fixedPrice"] = pm2.number_input("Fixed Lump-Sum Price", min_value=0.0, value=float(pkg.get("fixedPrice", 0)), step=5000.0, key=f"sq_pfp_{pkg['id']}")
                     pkg["hideItemRates"] = pm3.checkbox("Hide item rates ('Included')", value=bool(pkg.get("hideItemRates", False)), key=f"sq_phr_{pkg['id']}")
                 pkg["discount"] = st.number_input(f"Discount ({sq['currency']})", min_value=0.0, value=float(pkg.get("discount", 0)), step=1000.0, key=f"sq_pdisc_{pkg['id']}")
+
+                # --- DELIVERABLES SELECTION (ALBUMS, FRAMES, HIGHLIGHT, FULL VIDEO, USB, ETC.) ---
+                st.markdown("##### Included Deliverables (What Client Receives)")
+                d_col1, d_col2 = st.columns(2)
+                for d_i, (item_label, default_chk, default_qty, _) in enumerate(BOOKING_DELIV_CATALOG):
+                    cur_entry = pkg["deliverables"].get(item_label, {"enabled": default_chk, "qty": default_qty})
+                    with (d_col1 if d_i % 2 == 0 else d_col2):
+                        dc1, dc2 = st.columns([2.2, 1])
+                        is_on = dc1.checkbox(item_label, value=bool(cur_entry.get("enabled", False)), key=f"sq_del_on_{pkg['id']}_{d_i}")
+                        q_val = dc2.number_input(
+                            "Qty",
+                            min_value=1,
+                            max_value=50,
+                            value=int(cur_entry.get("qty", 1) or 1),
+                            step=1,
+                            disabled=not is_on,
+                            key=f"sq_del_q_{pkg['id']}_{d_i}",
+                            label_visibility="collapsed"
+                        )
+                        pkg["deliverables"][item_label] = {"enabled": is_on, "qty": int(q_val)}
+
+                ex1, ex2 = st.columns([2.6, 1])
+                pkg["extra_deliv_name"] = ex1.text_input(
+                    "Extra Custom Deliverable (Optional)",
+                    value=pkg.get("extra_deliv_name", ""),
+                    placeholder="e.g. Mini Parent Album / Same-Day Edit Reel",
+                    key=f"sq_del_exn_{pkg['id']}"
+                )
+                pkg["extra_deliv_qty"] = ex2.number_input(
+                    "Extra Qty",
+                    min_value=1,
+                    max_value=50,
+                    value=int(pkg.get("extra_deliv_qty", 1) or 1),
+                    step=1,
+                    key=f"sq_del_exq_{pkg['id']}"
+                )
+
+                sel_deliv_preview = sq_format_deliverables(pkg)
+                st.markdown(
+                    f"<div class='deliv-summary-box'><strong>Selected Deliverables:</strong> {', '.join(sel_deliv_preview) if sel_deliv_preview else 'None selected'}</div>",
+                    unsafe_allow_html=True
+                )
 
                 if len(sq["packages"]) > 1:
                     if st.button("Delete This Package", icon=":material/delete:", key=f"sq_pdel_{pkg['id']}"):
@@ -1560,7 +1642,6 @@ elif active_module == "studio_quote":
                         active_pkg["days"].pop(d_idx)
                         st.rerun()
 
-                # Clickable BS Date Picker (no manual typing)
                 try:
                     parts = [int(x) for x in cur_bs_str.split("-")]
                     init_ad_for_day = nepali_datetime.date(parts[0], parts[1], parts[2]).to_datetime_date()
@@ -1640,10 +1721,13 @@ elif active_module == "studio_quote":
                 for s in d.get("slots", []):
                     if s.get("title"):
                         wa_lines.append(f"• {d_str}: {s.get('title')} x{s.get('qty', 1)}")
+            d_list = sq_format_deliverables(p)
+            if d_list:
+                wa_lines.append(f"Included Deliverables: {', '.join(d_list)}")
             wa_lines.append(f"*Total: {sym}{int(round(fin['grand_total'])):,}* (Advance {sq['advancePercent']:g}%: {sym}{int(round(fin['adv_amt'])):,})")
             wa_lines.append("")
         wa_lines.append(f"Contact: {company_cfg['Phone']}")
-        st.text_area("Copy WhatsApp Quotation Summary", value="\n".join(wa_lines), height=230)
+        st.text_area("Copy WhatsApp Quotation Summary", value="\n".join(wa_lines), height=260)
 
 # ==========================================
 # MODULE 1A: CLIENT PORTFOLIO GALLERY
