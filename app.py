@@ -2110,12 +2110,82 @@ elif active_module == "clients":
                 ":material/receipt: Quick Receipt"
             ])
 
-            with ctab1:
+                        with ctab1:
                 st.markdown("#### Booked Events")
                 if not c_events.empty:
                     c_events['Parsed'] = pd.to_datetime(c_events['AD Date'], errors='coerce')
                     c_events = c_events.sort_values(['Parsed', 'Event Order'])
-                    st.dataframe(c_events[['Event Name', 'Side', 'Venue', 'Report Time', 'BS Date', 'AD Date', 'Event Status']], hide_index=True, use_container_width=True)
+                    st.dataframe(
+                        c_events[['Event Name', 'Side', 'Venue', 'Report Time', 'BS Date', 'AD Date', 'Event Status']],
+                        hide_index=True,
+                        use_container_width=True
+                    )
+
+                    # --- EDIT OR DELETE EXISTING EVENT ---
+                    with st.expander("Edit or Delete an Event (Name, Date, Venue, Time, Status)", icon=":material/edit_calendar:"):
+                        edit_ev_options = [
+                            f"{r['Event Name']} — {r['BS Date']} BS (ID: {r['Event ID']})"
+                            for _, r in c_events.iterrows()
+                        ]
+                        sel_edit_ev_lbl = st.selectbox("Select Event to Edit", edit_ev_options, key=f"edit_ev_sel_{b_id}")
+                        sel_edit_ev_row = c_events.iloc[edit_ev_options.index(sel_edit_ev_lbl)]
+                        ev_id_target = str(sel_edit_ev_row['Event ID']).strip()
+
+                        try:
+                            init_ev_ad = pd.to_datetime(sel_edit_ev_row['AD Date']).date()
+                        except Exception:
+                            init_ev_ad = date.today()
+
+                        upd_ev_ad, upd_ev_bs = ad_bs_picker(
+                            "Event Date (AD / BS)",
+                            f"hub_edit_ev_{ev_id_target}",
+                            default_date=init_ev_ad
+                        )
+
+                        side_opts = ["Combined", "Bride Side", "Groom Side", "Corporate"]
+                        cur_side = str(sel_edit_ev_row.get('Side', 'Combined'))
+                        side_idx = side_opts.index(cur_side) if cur_side in side_opts else 0
+
+                        status_opts = ["Scheduled", "Completed", "Postponed", "Cancelled"]
+                        cur_stat = str(sel_edit_ev_row.get('Event Status', 'Scheduled'))
+                        stat_idx = status_opts.index(cur_stat) if cur_stat in status_opts else 0
+
+                        with st.form(f"edit_ev_form_{ev_id_target}"):
+                            ec1, ec2 = st.columns(2)
+                            upd_ev_name = ec1.text_input("Event Name *", value=str(sel_edit_ev_row.get('Event Name', '')))
+                            upd_ev_side = ec2.selectbox("Coverage Side", side_opts, index=side_idx)
+                            ec3, ec4, ec5 = st.columns([1.6, 1, 1])
+                            upd_ev_venue = ec3.text_input("Venue / Location", value=str(sel_edit_ev_row.get('Venue', '') or ''))
+                            upd_ev_time = ec4.text_input("Reporting Time", value=str(sel_edit_ev_row.get('Report Time', '') or '08:00 AM'))
+                            upd_ev_status = ec5.selectbox("Event Status", status_opts, index=stat_idx)
+
+                            btn_c1, btn_c2 = st.columns([2, 1])
+                            save_ev_clicked = btn_c1.form_submit_button("Save Event Changes", icon=":material/save:", type="primary", use_container_width=True)
+                            del_ev_clicked = btn_c2.form_submit_button("Delete Event", icon=":material/delete:", use_container_width=True)
+
+                            if save_ev_clicked and upd_ev_name.strip():
+                                upd_e_df = events_df[EVENT_COLS].copy()
+                                e_mask = upd_e_df['Event ID'].astype(str).str.strip() == ev_id_target
+                                upd_e_df.loc[e_mask, 'Event Name'] = upd_ev_name.strip()
+                                upd_e_df.loc[e_mask, 'Side'] = upd_ev_side
+                                upd_e_df.loc[e_mask, 'Venue'] = upd_ev_venue.strip()
+                                upd_e_df.loc[e_mask, 'Report Time'] = upd_ev_time.strip()
+                                upd_e_df.loc[e_mask, 'BS Date'] = upd_ev_bs
+                                upd_e_df.loc[e_mask, 'AD Date'] = str(upd_ev_ad)
+                                upd_e_df.loc[e_mask, 'Event Status'] = upd_ev_status
+                                conn.update(worksheet="Events", data=upd_e_df)
+                                st.cache_data.clear()
+                                st.success(f"Updated **{upd_ev_name.strip()}**!", icon=":material/check_circle:")
+                                st.rerun()
+
+                            if del_ev_clicked:
+                                upd_e_df = events_df[EVENT_COLS].copy()
+                                upd_e_df = upd_e_df[upd_e_df['Event ID'].astype(str).str.strip() != ev_id_target]
+                                conn.update(worksheet="Events", data=upd_e_df)
+                                st.cache_data.clear()
+                                st.success("Event deleted.", icon=":material/check_circle:")
+                                st.rerun()
+
                     st.markdown("#### WhatsApp Crew Call Sheet")
                     ev_options = [f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]
                     sel_ev_label = st.selectbox("Choose Event for Call Sheet", ev_options, key="cs_ev_sel")
@@ -2137,6 +2207,7 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                     st.text_area("Copy & Forward to Crew WhatsApp Group", value=call_sheet, height=250)
                 else:
                     st.info("No sub-events logged for this client yet.", icon=":material/event_note:")
+
 
                 with st.expander("Add Another Event / Shoot Day", icon=":material/add_circle:"):
                     new_ev_ad, new_ev_bs = ad_bs_picker("Event Date", f"hub_add_ev_{b_id}")
