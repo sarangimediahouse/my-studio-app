@@ -29,7 +29,6 @@ st.set_page_config(
 # 2. LUXURY OBSIDIAN & CHAMPAGNE-GOLD STUDIO UI
 # ==========================================
 st.markdown("""
-st.markdown("""
 <style>
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
