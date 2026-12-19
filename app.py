@@ -2102,7 +2102,7 @@ elif active_module == "clients":
             f4.metric("Net Profit", f"Rs. {net_profit:,}")
 
             st.divider()
-            ctab1, ctab2, ctab3, ctab4, ctab5 = st.tabs([
+                        ctab1, ctab2, ctab3, ctab4, ctab5 = st.tabs([
                 ":material/event: Events & Call Sheet",
                 ":material/payments: Installments & Expenses",
                 ":material/groups: Assigned Crew",
@@ -2110,8 +2110,9 @@ elif active_module == "clients":
                 ":material/receipt: Quick Receipt"
             ])
 
-                        with ctab1:
+            with ctab1:
                 st.markdown("#### Booked Events")
+
                 if not c_events.empty:
                     c_events['Parsed'] = pd.to_datetime(c_events['AD Date'], errors='coerce')
                     c_events = c_events.sort_values(['Parsed', 'Event Order'])
