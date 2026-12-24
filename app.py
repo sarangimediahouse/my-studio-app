@@ -499,8 +499,8 @@ def _pdf_safe_text(val):
     s = str(val or "").replace("—", "-").replace("–", "-").replace("•", "-").replace("→", "->")
     return s.encode("latin-1", errors="replace").decode("latin-1")
 
-def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, apply_vat, base_total, vat_amt, grand_total, paid, due):
-    """Generates an executive A4 PDF invoice with logo header and returns raw bytes."""
+def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, base_total, paid, due):
+    """Generates an executive A4 PDF payment receipt/invoice (PAN only, no VAT) with logo header."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
@@ -530,18 +530,17 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.cell(95, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {clean_tel}"), ln=1)
 
     pdf.set_x(text_x)
-    pdf.cell(95, 5, _pdf_safe_text(f"Reg No: {company_cfg['RegNo']}  |  PAN/VAT No: {company_cfg['PanVatNo']}"), ln=1)
+    pdf.cell(95, 5, _pdf_safe_text(f"Reg No: {company_cfg['RegNo']}  |  PAN No: {company_cfg['PanVatNo']}"), ln=1)
 
-    doc_label = "TAX INVOICE" if apply_vat else "PAYMENT RECEIPT"
     pdf.set_xy(135, 10)
     pdf.set_font("Helvetica", "B", 13)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(61, 7, doc_label, align="R", ln=1)
+    pdf.cell(61, 7, "PAYMENT RECEIPT", align="R", ln=1)
 
     pdf.set_x(135)
     pdf.set_font("Helvetica", "B", 9.5)
     pdf.set_text_color(212, 175, 55)
-    pdf.cell(61, 5, _pdf_safe_text(f"Invoice #: SMH-{row['Booking ID']}"), align="R", ln=1)
+    pdf.cell(61, 5, _pdf_safe_text(f"Bill #: SMH-{row['Booking ID']}"), align="R", ln=1)
 
     pdf.set_x(135)
     pdf.set_font("Helvetica", "", 8.5)
@@ -574,15 +573,12 @@ def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes
     pdf.cell(132, 9, "  DESCRIPTION", border=1, fill=True)
     pdf.cell(50, 9, "AMOUNT (NPR)  ", border=1, align="R", fill=True, ln=1)
 
-    items = [(f"Production Package ({row['Category']})", f"Rs. {base_total:,}", False)]
-    if apply_vat:
-        items.append(("Nepal VAT (13%)", f"Rs. {vat_amt:,}", False))
-        items.append(("Grand Total (Incl. 13% VAT)", f"Rs. {grand_total:,}", True))
-    items.extend([
+    items = [
+        (f"Production Package ({row['Category']})", f"Rs. {base_total:,}", False),
         (f"Booking Advance Paid ({row['Adv Method']})", f"Rs. {int(row['Advance']):,}", False),
         (f"Mid Installment Paid ({row['Mid Method']})", f"Rs. {int(row['Mid Payment']):,}", False),
         (f"Final Installment Paid ({row['Final Method']})", f"Rs. {int(row['Final Payment']):,}", False),
-    ])
+    ]
 
     pdf.set_draw_color(220, 223, 230)
     for desc, amt_str, is_bold in items:
@@ -644,16 +640,14 @@ def sq_format_deliverables(pkg):
         items.append(f"{extra_name} (x{extra_qty})")
     return items
 
-def sq_calc_package(pkg, tax_pct, adv_pct):
+def sq_calc_package(pkg, adv_pct):
     all_slots = []
     for d in pkg.get("days", []):
         all_slots.extend(d.get("slots", []))
     items_sum = sum((float(s.get("qty", 1) or 0) * float(s.get("rate", 0) or 0)) for s in all_slots)
     base_sub = float(pkg.get("fixedPrice", 0) or 0) if pkg.get("pricingMode") == "fixed" else items_sum
     discount = min(base_sub, max(0.0, float(pkg.get("discount", 0) or 0)))
-    after_disc = max(0.0, base_sub - discount)
-    tax_amt = after_disc * (max(0.0, float(tax_pct or 0)) / 100.0)
-    grand_total = after_disc + tax_amt
+    grand_total = max(0.0, base_sub - discount)
     adv_amt = grand_total * (min(100.0, max(0.0, float(adv_pct or 0))) / 100.0)
     bal_amt = max(0.0, grand_total - adv_amt)
 
@@ -676,7 +670,6 @@ def sq_calc_package(pkg, tax_pct, adv_pct):
         "items_sum": items_sum,
         "base_sub": base_sub,
         "discount": discount,
-        "tax_amt": tax_amt,
         "grand_total": grand_total,
         "adv_amt": adv_amt,
         "bal_amt": bal_amt,
@@ -685,7 +678,7 @@ def sq_calc_package(pkg, tax_pct, adv_pct):
     }
 
 def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
-    """Generates a spacious, clean A4 Quotation PDF with Sarangi logo header and deliverables."""
+    """Generates a spacious, clean A4 Quotation PDF (PAN only, no VAT) with Sarangi logo header and deliverables."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
@@ -713,7 +706,7 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     clean_tel = _clean_phone_text(company_cfg["Phone"])
     pdf.cell(92, 5, _pdf_safe_text(f"{company_cfg['Address']}  |  Tel: {clean_tel}"), ln=1)
     pdf.set_x(text_x)
-    pdf.cell(92, 4.5, _pdf_safe_text(f"Reg: {company_cfg['RegNo']}  |  PAN/VAT: {company_cfg['PanVatNo']}"), ln=1)
+    pdf.cell(92, 4.5, _pdf_safe_text(f"Reg: {company_cfg['RegNo']}  |  PAN No: {company_cfg['PanVatNo']}"), ln=1)
 
     cov_side = quote_obj.get("coverageSide", "both")
     cov_lbl = "BRIDE SIDE ONLY" if cov_side == "bride" else ("GROOM SIDE ONLY" if cov_side == "groom" else "BOTH SIDES COVERAGE")
@@ -753,11 +746,10 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
 
     curr = quote_obj.get("currency", "NPR")
     sym = "Rs. " if curr == "NPR" else f"{curr} "
-    tax_pct = quote_obj.get("taxPercent", 0)
     adv_pct = quote_obj.get("advancePercent", 25)
 
     for idx, pkg in enumerate(pkgs_to_render):
-        fin = sq_calc_package(pkg, tax_pct, adv_pct)
+        fin = sq_calc_package(pkg, adv_pct)
         rec_tag = "  [RECOMMENDED]" if pkg.get("recommended") else ""
         hide_rates = (pkg.get("pricingMode") == "fixed" and pkg.get("hideItemRates"))
 
@@ -817,8 +809,6 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
         summary_rows = [("Subtotal", f"{sym}{int(round(fin['base_sub'])):,}", False)]
         if fin["discount"] > 0:
             summary_rows.append(("Discount", f"-{sym}{int(round(fin['discount'])):,}", False))
-        if fin["tax_amt"] > 0:
-            summary_rows.append((f"Tax / VAT ({tax_pct:g}%)", f"+{sym}{int(round(fin['tax_amt'])):,}", False))
         summary_rows.append(("Grand Total", f"{sym}{int(round(fin['grand_total'])):,}", True))
         summary_rows.append((f"Booking Advance ({adv_pct:g}%)", f"{sym}{int(round(fin['adv_amt'])):,}", False))
         summary_rows.append(("Remaining Balance", f"{sym}{int(round(fin['bal_amt'])):,}", False))
@@ -1097,7 +1087,7 @@ st.markdown(f"""
             </svg>
             {company_cfg['CompanyName']}
         </p>
-        <p class="brand-subtitle">{company_cfg['Address']} &nbsp;•&nbsp; Tel: {company_cfg['Phone']} &nbsp;•&nbsp; Reg: {company_cfg['RegNo']} &nbsp;•&nbsp; PAN/VAT: {company_cfg['PanVatNo']}</p>
+        <p class="brand-subtitle">{company_cfg['Address']} &nbsp;•&nbsp; Tel: {company_cfg['Phone']} &nbsp;•&nbsp; Reg: {company_cfg['RegNo']} &nbsp;•&nbsp; PAN No: {company_cfg['PanVatNo']}</p>
     </div>
     <div>
         <span class="badge-gold">STUDIO OS v2.0</span>
@@ -1355,7 +1345,7 @@ if active_module == "dashboard":
             st.plotly_chart(fig2, use_container_width=True)
 
 # ==========================================
-# MODULE 1C: STUDIOQUOTE PRO
+# MODULE 1C: STUDIOQUOTE PRO (PAN ONLY, NO VAT)
 # ==========================================
 elif active_module == "studio_quote":
     st.subheader("StudioQuote Pro — Multi-Day Quotation Builder")
@@ -1379,7 +1369,6 @@ elif active_module == "studio_quote":
             "quoteNumber": f"SMH-2026-{str(len(saved_studio_quotes) + 1).zfill(3)}",
             "validUntil": str(date.today() + timedelta(days=30)),
             "currency": "NPR",
-            "taxPercent": 0,
             "advancePercent": 25,
             "displayMode": "compare",
             "terms": "1. Booking is confirmed upon advance payment.\n2. Balance due prior to final album/video delivery.\n3. Travel/accommodation outside Kathmandu billed separately.",
@@ -1494,10 +1483,9 @@ elif active_module == "studio_quote":
         sq["validUntil"] = str(s6.date_input("Valid Until", value=init_valid))
 
     with sq_tab2:
-        pc_top1, pc_top2, pc_top3 = st.columns([1.4, 1.4, 1.2])
+        pc_top1, pc_top2 = st.columns([1.5, 1.5])
         sq["currency"] = pc_top1.selectbox("Currency", ["NPR", "INR", "USD", "EUR", "GBP", "AUD"], index=["NPR", "INR", "USD", "EUR", "GBP", "AUD"].index(sq.get("currency", "NPR")))
-        sq["taxPercent"] = pc_top2.number_input("Tax / VAT (%)", min_value=0.0, max_value=100.0, value=float(sq.get("taxPercent", 0)), step=1.0)
-        sq["advancePercent"] = pc_top3.number_input("Advance (%)", min_value=0.0, max_value=100.0, value=float(sq.get("advancePercent", 25)), step=5.0)
+        sq["advancePercent"] = pc_top2.number_input("Advance (%)", min_value=0.0, max_value=100.0, value=float(sq.get("advancePercent", 25)), step=5.0)
 
         sq["displayMode"] = st.radio(
             "PDF Display Mode",
@@ -1531,7 +1519,7 @@ elif active_module == "studio_quote":
         for p_idx, pkg in enumerate(sq["packages"]):
             if "deliverables" not in pkg or not isinstance(pkg.get("deliverables"), dict):
                 pkg["deliverables"] = _default_deliv_dict()
-            fin = sq_calc_package(pkg, sq["taxPercent"], sq["advancePercent"])
+            fin = sq_calc_package(pkg, sq["advancePercent"])
             with st.expander(f"Option {p_idx+1}: {pkg.get('name', 'Package')} — {sq['currency']} {int(round(fin['grand_total'])):,}", expanded=(p_idx == 0)):
                 if sq["coverageSide"] == "both":
                     r1, r2, r3 = st.columns([2, 1, 1])
@@ -1698,7 +1686,7 @@ elif active_module == "studio_quote":
             wa_lines.append(f"Venue: {sq.get('venue')}")
         wa_lines.append("")
         for i, p in enumerate(pkgs_out):
-            fin = sq_calc_package(p, sq["taxPercent"], sq["advancePercent"])
+            fin = sq_calc_package(p, sq["advancePercent"])
             wa_lines.append(f"*{i+1}. {p.get('name')}*{' (Recommended)' if p.get('recommended') else ''}")
             for d in p.get("days", []):
                 d_str = f"{d.get('label')} ({d.get('bs_date')} BS)" if d.get("bs_date") else d.get("label")
@@ -2298,6 +2286,7 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                 notes_line = f"\nDeliverables: {pkg_notes_str}" if pkg_notes_str and pkg_notes_str.lower() != 'nan' else ""
                 quick_bill = f"""=================================
 {company_cfg['CompanyName']}
+PAN No: {company_cfg['PanVatNo']}
 =================================
 Receipt #: SMH-{b_id}
 Date:      {nepali_datetime.date.today()} BS / {date.today()} AD
@@ -2543,37 +2532,33 @@ elif active_module == "expenses":
                     st.rerun()
 
 # ==========================================
-# MODULE 7: TAX INVOICING & DEAL QUOTATIONS
+# MODULE 7: PAYMENT RECEIPTS & DEAL QUOTATIONS (PAN ONLY)
 # ==========================================
 elif active_module == "billing":
-    b_tab1, b_tab2 = st.tabs([":material/receipt_long: Client Tax / Payment Invoice", ":material/description: Quick Deal Quotation"])
+    b_tab1, b_tab2 = st.tabs([":material/receipt_long: Client Payment Receipt", ":material/description: Quick Deal Quotation"])
     with b_tab1:
         if bookings_df.empty:
             st.info("No bookings available to invoice.", icon=":material/info:")
         else:
             sel_client = st.selectbox("Select Client", bookings_df['Client'].tolist())
             row = bookings_df[bookings_df['Client'] == sel_client].iloc[0]
-            apply_vat = st.checkbox("Apply 13% Nepal VAT on Invoice (for Corporate / VAT Clients)", value=False)
             base_total = int(row['Total'])
-            vat_amt = int(round(base_total * 0.13)) if apply_vat else 0
-            grand_total = base_total + vat_amt
             paid = int(row['Paid'])
-            due = grand_total - paid
+            due = base_total - paid
             b_events = events_df[events_df['Booking ID'].astype(str).str.strip() == str(row['Booking ID']).strip()] if not events_df.empty else pd.DataFrame()
             ev_list_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in b_events.iterrows()]) if not b_events.empty else row['Primary BS Date']
             pkg_notes_inv = str(row.get('Notes', '') or '').strip()
             deliv_wa_line = f"\nItems:     {pkg_notes_inv}" if pkg_notes_inv and pkg_notes_inv.lower() != 'nan' else ""
-            vat_line_wa = f"\nVAT (13%):          Rs. {vat_amt:,}\nGrand Total:        Rs. {grand_total:,}" if apply_vat else ""
             wa_bill = f"""=================================
 {company_cfg['CompanyName']}
-{company_cfg['Address']} | PAN/VAT: {company_cfg['PanVatNo']}
+{company_cfg['Address']} | PAN No: {company_cfg['PanVatNo']}
 =================================
-Invoice #: SMH-{row['Booking ID']}
+Bill #:    SMH-{row['Booking ID']}
 Bill Date: {nepali_datetime.date.today()} BS / {date.today()} AD
 Client:    {sel_client}
 Events:    {ev_list_str}{deliv_wa_line}
 ---------------------------------
-Package Subtotal:   Rs. {base_total:,}{vat_line_wa}
+Package Total:      Rs. {base_total:,}
 Advance Paid:       Rs. {int(row['Advance']):,} ({row['Adv Method']})
 Mid Paid:           Rs. {int(row['Mid Payment']):,}
 Final Paid:         Rs. {int(row['Final Payment']):,}
@@ -2582,10 +2567,10 @@ TOTAL PAID:         Rs. {paid:,}
 REMAINING DUE:      Rs. {due:,}
 =================================
 Thank you for choosing {company_cfg['CompanyName']}"""
-            st.text_area("Copy WhatsApp Invoice", value=wa_bill, height=320)
-            pdf_bytes = build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, apply_vat, base_total, vat_amt, grand_total, paid, due)
+            st.text_area("Copy WhatsApp Receipt", value=wa_bill, height=320)
+            pdf_bytes = build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, base_total, paid, due)
             safe_filename = re.sub(r"[^A-Za-z0-9_-]+", "_", sel_client.strip()) or "Client"
-            st.download_button("Download Official Invoice (PDF)", icon=":material/picture_as_pdf:", data=pdf_bytes, file_name=f"Invoice_{safe_filename}_SMH-{row['Booking ID']}.pdf", mime="application/pdf", type="primary")
+            st.download_button("Download Official Receipt (PDF)", icon=":material/picture_as_pdf:", data=pdf_bytes, file_name=f"Receipt_{safe_filename}_SMH-{row['Booking ID']}.pdf", mime="application/pdf", type="primary")
 
     with b_tab2:
         qc1, qc2 = st.columns([2, 1])
@@ -2600,6 +2585,7 @@ Thank you for choosing {company_cfg['CompanyName']}"""
             adv_calc = int(q_tot * (q_adv_pct / 100))
             prop = f"""=================================
 {company_cfg['CompanyName']}
+PAN No: {company_cfg['PanVatNo']}
        OFFICIAL QUOTATION
 =================================
 Date: {nepali_datetime.date.today()} BS / {date.today()} AD
@@ -2622,14 +2608,14 @@ Valid for 15 days. Confirm via advance to lock dates."""
 # MODULE 8: COMPANY SETTINGS & CLEAN-SLATE RESET
 # ==========================================
 elif active_module == "setup":
-    st.subheader("Company Profile & Invoice Header Settings")
+    st.subheader("Company Profile & Bill Header Settings")
     with st.form("company_settings_form"):
         sc1, sc2 = st.columns(2)
         s_name = sc1.text_input("Registered Company Name", value=company_cfg['CompanyName'])
         s_addr = sc2.text_input("Office Address", value=company_cfg['Address'])
         sc3, sc4, sc5 = st.columns(3)
         s_reg = sc3.text_input("OCR Registration No.", value=company_cfg['RegNo'])
-        s_pan = sc4.text_input("PAN / VAT Number", value=company_cfg['PanVatNo'])
+        s_pan = sc4.text_input("PAN Number", value=company_cfg['PanVatNo'])
         s_phone = sc5.text_input("Official Studio Contact Phone", value=_clean_phone_text(company_cfg['Phone']), help="Saved safely as plain text so Google Sheets will not add a minus sign or revert it.")
         s_goal = st.number_input("Monthly Revenue Target (NPR)", min_value=10000, value=int(float(company_cfg['MonthlyTarget'])), step=25000)
 
