@@ -399,7 +399,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 3. DATABASE SCHEMAS & GOOGLE SHEETS ENGINE
+# 3. DATABASE SCHEMAS, BS/AD HELPERS & GOOGLE SHEETS ENGINE
 # ==========================================
 conn = st.connection("gsheets", type=GSheetsConnection)
 
@@ -407,7 +407,7 @@ LOGO_FILE_PATH = "Sarangi white logo.png"
 
 BOOKING_COLS = [
     'Booking ID', 'Client', 'Phone', 'Lead Source', 'Category',
-    'Primary AD Date', 'Primary BS Date', 'Total', 'Advance', 'Adv Method',
+    'Primary BS Date', 'Primary AD Date', 'Total', 'Advance', 'Adv Method',
     'Mid Payment', 'Mid Method', 'Final Payment', 'Final Method',
     'Status', 'Deliv Raw', 'Deliv Culled', 'Deliv Edited', 'Deliv Highlight',
     'Deliv FullVideo', 'Deliv Album', 'Deliv Frames', 'Deliv USB', 'Notes'
@@ -419,7 +419,7 @@ EVENT_COLS = [
 ]
 
 TX_COLS = [
-    'Tx ID', 'Booking ID', 'Date', 'BS Date', 'Type', 'Title',
+    'Tx ID', 'Booking ID', 'BS Date', 'Date', 'Type', 'Title',
     'Category', 'Amount', 'Wallet', 'To Wallet', 'Status'
 ]
 
@@ -463,6 +463,29 @@ BOOKING_DELIV_CATALOG = [
 
 DEFAULT_SAHIT_RECORDS = []
 
+def _ad_to_bs_str(ad_val):
+    """Automatically converts an AD date/string to BS YYYY-MM-DD."""
+    try:
+        if isinstance(ad_val, str):
+            dt = pd.to_datetime(ad_val).date()
+        elif hasattr(ad_val, 'date'):
+            dt = ad_val.date()
+        else:
+            dt = ad_val
+        return str(nepali_datetime.date.from_datetime_date(dt))
+    except Exception:
+        return ""
+
+def _bs_to_ad_str(bs_str):
+    """Automatically converts a BS YYYY-MM-DD string to AD YYYY-MM-DD."""
+    try:
+        parts = [int(x) for x in str(bs_str).strip().split("-")]
+        if len(parts) == 3:
+            return str(nepali_datetime.date(parts[0], parts[1], parts[2]).to_datetime_date())
+    except Exception:
+        pass
+    return ""
+
 def _clean_phone_text(raw_val):
     """Prevents Google Sheets from turning phone numbers into formulas/negative numbers."""
     s = str(raw_val or "").strip()
@@ -500,7 +523,7 @@ def _pdf_safe_text(val):
     return s.encode("latin-1", errors="replace").decode("latin-1")
 
 def build_invoice_pdf_bytes(company_cfg, row, sel_client, ev_list_str, pkg_notes_inv, base_total, paid, due):
-    """Generates an executive A4 PDF payment receipt/invoice (PAN only, no VAT) with logo header."""
+    """Generates an executive A4 PDF payment receipt/invoice (PAN only, no VAT, BS-first dates)."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
@@ -678,7 +701,7 @@ def sq_calc_package(pkg, adv_pct):
     }
 
 def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
-    """Generates a spacious, clean A4 Quotation PDF (PAN only, no VAT) with Sarangi logo header and deliverables."""
+    """Generates a spacious, clean A4 Quotation PDF (PAN only, no VAT, BS-first dates)."""
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
@@ -721,7 +744,10 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
     pdf.set_x(132)
     pdf.set_font("Helvetica", "", 8)
     pdf.set_text_color(220, 224, 232)
-    pdf.cell(64, 5, _pdf_safe_text(f"Valid Until: {quote_obj.get('validUntil', '')}"), align="R", ln=1)
+    valid_ad_str = str(quote_obj.get('validUntil', '') or '')
+    valid_bs_str = quote_obj.get('validUntilBS') or _ad_to_bs_str(valid_ad_str)
+    valid_display = f"{valid_bs_str} BS ({valid_ad_str} AD)" if valid_bs_str else valid_ad_str
+    pdf.cell(64, 5, _pdf_safe_text(f"Valid Until: {valid_display}"), align="R", ln=1)
 
     bride = quote_obj.get("brideName", "").strip()
     groom = quote_obj.get("groomName", "").strip()
@@ -767,15 +793,18 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
         pdf.set_fill_color(235, 238, 244)
         pdf.set_text_color(30, 35, 45)
         pdf.set_font("Helvetica", "B", 8.5)
-        pdf.cell(42, 7, "  DAY / BS DATE", border="LRB", fill=True)
-        pdf.cell(84, 7, "  EVENT / SERVICE", border="LRB", fill=True)
+        pdf.cell(48, 7, "  DAY / BS DATE", border="LRB", fill=True)
+        pdf.cell(78, 7, "  EVENT / SERVICE", border="LRB", fill=True)
         pdf.cell(16, 7, "QTY", border="LRB", align="C", fill=True)
         pdf.cell(40, 7, "AMOUNT  ", border="LRB", align="R", fill=True, ln=1)
 
         for d_idx, day in enumerate(pkg.get("days", [])):
             d_label = day.get("label", f"Day {d_idx+1}")
             d_bs = day.get("bs_date", "")
-            day_col_txt = f"{d_label} ({d_bs})" if d_bs else d_label
+            d_ad = day.get("ad_date") or (_bs_to_ad_str(d_bs) if d_bs else "")
+            day_col_txt = f"{d_label}: {d_bs} BS" if d_bs else d_label
+            if d_ad:
+                day_col_txt += f" ({d_ad})"
             slots = [s for s in day.get("slots", []) if s.get("title") or s.get("rate")]
             if not slots:
                 continue
@@ -788,11 +817,11 @@ def sq_build_pdf_bytes(quote_obj, company_cfg, pkgs_to_render):
                 if s.get("description"):
                     evt_txt += f" - {s.get('description')}"
 
-                pdf.set_font("Helvetica", "B" if s_idx == 0 else "", 8.5)
+                pdf.set_font("Helvetica", "B" if s_idx == 0 else "", 8)
                 pdf.set_text_color(30, 35, 45)
-                pdf.cell(42, 7.5, _pdf_safe_text(f"  {day_col_txt if s_idx == 0 else ''}"), border="LRB")
+                pdf.cell(48, 7.5, _pdf_safe_text(f"  {day_col_txt if s_idx == 0 else ''}"), border="LRB")
                 pdf.set_font("Helvetica", "", 8.5)
-                pdf.cell(84, 7.5, _pdf_safe_text(f"  {evt_txt[:54]}"), border="LRB")
+                pdf.cell(78, 7.5, _pdf_safe_text(f"  {evt_txt[:50]}"), border="LRB")
                 pdf.cell(16, 7.5, _pdf_safe_text(f"x{int(s.get('qty', 1))}"), border="LRB", align="C")
                 pdf.cell(40, 7.5, _pdf_safe_text(f"{amt_txt}  "), border="LRB", align="R", ln=1)
 
@@ -951,18 +980,34 @@ if not bookings_df.empty:
     bookings_df['Paid'] = bookings_df['Advance'] + bookings_df['Mid Payment'] + bookings_df['Final Payment']
     bookings_df['Remaining'] = bookings_df['Total'] - bookings_df['Paid']
     bookings_df['AD_Parsed'] = pd.to_datetime(bookings_df['Primary AD Date'], errors='coerce')
+    # Auto-fill missing BS Date from AD Date
+    bookings_df['Primary BS Date'] = bookings_df.apply(
+        lambda r: str(r['Primary BS Date']).strip() if pd.notna(r['Primary BS Date']) and str(r['Primary BS Date']).strip() not in ["", "nan"] else _ad_to_bs_str(r['Primary AD Date']),
+        axis=1
+    )
+
+if not events_df.empty:
+    events_df['BS Date'] = events_df.apply(
+        lambda r: str(r['BS Date']).strip() if pd.notna(r['BS Date']) and str(r['BS Date']).strip() not in ["", "nan"] else _ad_to_bs_str(r['AD Date']),
+        axis=1
+    )
 
 if not tx_df.empty:
     tx_df['Amount'] = pd.to_numeric(tx_df['Amount'], errors='coerce').fillna(0)
     tx_df['AD_Parsed'] = pd.to_datetime(tx_df['Date'], errors='coerce')
+    tx_df['BS Date'] = tx_df.apply(
+        lambda r: str(r['BS Date']).strip() if pd.notna(r['BS Date']) and str(r['BS Date']).strip() not in ["", "nan"] else _ad_to_bs_str(r['Date']),
+        axis=1
+    )
 
 if not crew_df.empty:
     crew_df['Fee'] = pd.to_numeric(crew_df['Fee'], errors='coerce').fillna(0)
     crew_df['Paid Amount'] = pd.to_numeric(crew_df['Paid Amount'], errors='coerce').fillna(0)
     crew_df['Event / Side'] = crew_df['Event / Side'].fillna("All / General").astype(str)
+    crew_df['Event Date BS'] = crew_df['Event Date AD'].apply(_ad_to_bs_str)
 
 # ==========================================
-# 4. SYNCHRONIZED AD / BS DATE PICKER
+# 4. BS-FIRST SYNCHRONIZED BS <-> AD DATE PICKER
 # ==========================================
 BS_MONTHS = [
     "Baishakh", "Jestha", "Ashadh", "Shrawan",
@@ -1000,6 +1045,7 @@ def _sync_ad_from_bs(prefix):
     st.session_state[f"{prefix}_ad"] = nepali_datetime.date(y, m, sel_d).to_datetime_date()
 
 def ad_bs_picker(label, prefix, default_date=None):
+    """BS-first date picker with instant automatic two-way BS <-> AD conversion."""
     ad_key = f"{prefix}_ad"
     y_key = f"{prefix}_bs_year"
     m_key = f"{prefix}_bs_month"
@@ -1013,19 +1059,19 @@ def ad_bs_picker(label, prefix, default_date=None):
         st.session_state[m_key] = init_bs.month
         st.session_state[d_key] = init_bs.day
 
-    st.markdown(f"**{label}**")
-    c1, c2, c3, c4 = st.columns([1.4, 1, 1, 0.8])
+    st.markdown(f"**{label} (BS Primary ↔ AD Auto-Sync)**")
+    c1, c2, c3, c4 = st.columns([1, 1.15, 0.8, 1.35])
     with c1:
-        st.date_input("AD Date", key=ad_key, on_change=_sync_bs_from_ad, args=(prefix,))
+        st.selectbox("BS Year", list(range(2075, 2095)), key=y_key, on_change=_sync_ad_from_bs, args=(prefix,))
+    with c2:
+        st.selectbox("BS Month", list(range(1, 13)), format_func=lambda m: BS_MONTHS[m - 1], key=m_key, on_change=_sync_ad_from_bs, args=(prefix,))
     avail_days = _valid_bs_days(st.session_state[y_key], st.session_state[m_key])
     if st.session_state.get(d_key) not in avail_days:
         st.session_state[d_key] = min(st.session_state.get(d_key, 1), avail_days[-1])
-    with c2:
-        st.selectbox("BS Year", list(range(2075, 2095)), key=y_key, on_change=_sync_ad_from_bs, args=(prefix,))
     with c3:
-        st.selectbox("BS Month", list(range(1, 13)), format_func=lambda m: BS_MONTHS[m - 1], key=m_key, on_change=_sync_ad_from_bs, args=(prefix,))
-    with c4:
         st.selectbox("BS Day", avail_days, key=d_key, on_change=_sync_ad_from_bs, args=(prefix,))
+    with c4:
+        st.date_input("AD Date (Auto)", key=ad_key, on_change=_sync_bs_from_ad, args=(prefix,))
 
     f_ad = st.session_state[ad_key]
     f_bs = nepali_datetime.date(st.session_state[y_key], st.session_state[m_key], st.session_state[d_key])
@@ -1044,9 +1090,9 @@ def ad_bs_picker(label, prefix, default_date=None):
             booked_today = matched_ev['Client'].astype(str).tolist()
 
     if booked_today:
-        st.caption(f"Selected Date: {f_ad:%Y-%m-%d} AD  |  {f_bs_str} BS{sahit_badge}  |  Studio Busy ({len(booked_today)} shoot: {', '.join(booked_today)})")
+        st.caption(f"Selected: **{f_bs_str} BS**  ↔  {f_ad:%Y-%m-%d} AD{sahit_badge}  |  Studio Busy ({len(booked_today)} shoot: {', '.join(booked_today)})")
     else:
-        st.caption(f"Selected Date: {f_ad:%Y-%m-%d} AD  |  {f_bs_str} BS{sahit_badge}  |  Studio Available")
+        st.caption(f"Selected: **{f_bs_str} BS**  ↔  {f_ad:%Y-%m-%d} AD{sahit_badge}  |  Studio Available")
 
     return f_ad, f_bs_str
 
@@ -1076,7 +1122,7 @@ def calculate_wallet_balance(wallet_name):
     return int(bal)
 
 # ==========================================
-# 6. HEADER & NAVIGATION (MATERIAL VECTOR ICONS)
+# 6. HEADER & NAVIGATION
 # ==========================================
 st.markdown(f"""
 <div class="brand-header">
@@ -1241,7 +1287,7 @@ if active_module == "dashboard":
             upcoming = ev[ev['Parsed'] >= today].sort_values(['Parsed', 'Event Order'])
             if not upcoming.empty:
                 st.dataframe(
-                    upcoming[['Client', 'Event Name', 'Side', 'Venue', 'BS Date', 'AD Date', 'Event Status']],
+                    upcoming[['BS Date', 'AD Date', 'Client', 'Event Name', 'Side', 'Venue', 'Event Status']],
                     hide_index=True,
                     use_container_width=True
                 )
@@ -1257,7 +1303,7 @@ if active_module == "dashboard":
             if not overdue.empty:
                 st.error(f"{len(overdue)} completed shoot(s) have unpaid balances:", icon=":material/error:")
                 st.dataframe(
-                    overdue[['Client', 'Primary BS Date', 'Total', 'Remaining']],
+                    overdue[['Primary BS Date', 'Client', 'Total', 'Remaining']],
                     hide_index=True,
                     use_container_width=True
                 )
@@ -1298,7 +1344,8 @@ if active_module == "dashboard":
                 anniv_hits.append({
                     "Client": str(wr.get('Client', '')).strip(),
                     "Phone": _clean_phone_text(wr.get('Phone', '')),
-                    "Anniversary Date": target_anniv.strftime("%Y-%m-%d"),
+                    "Anniversary BS": _ad_to_bs_str(target_anniv),
+                    "Anniversary AD": target_anniv.strftime("%Y-%m-%d"),
                     "Years": years_married,
                     "Days Away": days_away
                 })
@@ -1320,7 +1367,7 @@ if active_module == "dashboard":
                 st.markdown(f"""
                 <div class="brief-card">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <p class="brief-title">{ah['Client']} — {ah['Years']} Year Anniversary ({ah['Anniversary Date']} • {when_txt})</p>
+                        <p class="brief-title">{ah['Client']} — {ah['Years']} Year Anniversary ({ah['Anniversary BS']} BS / {ah['Anniversary AD']} AD • {when_txt})</p>
                         {wa_btn}
                     </div>
                     <p class="brief-meta">{greet_msg}</p>
@@ -1346,11 +1393,11 @@ if active_module == "dashboard":
             st.plotly_chart(fig2, use_container_width=True)
 
 # ==========================================
-# MODULE 1C: STUDIOQUOTE PRO (PAN ONLY, NO VAT)
+# MODULE 1C: STUDIOQUOTE PRO (BS-FIRST, PAN ONLY, NO VAT)
 # ==========================================
 elif active_module == "studio_quote":
     st.subheader("StudioQuote Pro — Multi-Day Quotation Builder")
-    st.caption("Select Bride Side, Groom Side, or Both Sides to adapt every section automatically. Choose Nepali BS dates, pick included deliverables (albums, frames, highlight, full video, USB), and export a clean logo-branded A4 PDF.")
+    st.caption("BS dates are primary everywhere with automatic two-way BS ↔ AD sync. Select Bride Side, Groom Side, or Both Sides to adapt every section automatically.")
 
     def _default_deliv_dict():
         return {
@@ -1359,6 +1406,7 @@ elif active_module == "studio_quote":
         }
 
     if "sq_active" not in st.session_state:
+        default_valid_ad = date.today() + timedelta(days=30)
         st.session_state["sq_active"] = {
             "id": str(uuid.uuid4())[:8].upper(),
             "coverageSide": "both",
@@ -1368,7 +1416,8 @@ elif active_module == "studio_quote":
             "phone": "",
             "venue": "",
             "quoteNumber": f"SMH-2026-{str(len(saved_studio_quotes) + 1).zfill(3)}",
-            "validUntil": str(date.today() + timedelta(days=30)),
+            "validUntil": str(default_valid_ad),
+            "validUntilBS": _ad_to_bs_str(default_valid_ad),
             "currency": "NPR",
             "advancePercent": 25,
             "displayMode": "compare",
@@ -1392,6 +1441,7 @@ elif active_module == "studio_quote":
                             "id": str(uuid.uuid4())[:6],
                             "label": "Day 1",
                             "bs_date": str(nepali_datetime.date.today()),
+                            "ad_date": str(date.today()),
                             "slots": [
                                 {
                                     "id": str(uuid.uuid4())[:6],
@@ -1471,17 +1521,18 @@ elif active_module == "studio_quote":
             sq["brideName"] = ""
             sq["groomName"] = st.text_input("Groom / Groom Family Name *", value=sq.get("groomName", ""), placeholder="e.g. Aarav Adhikari")
 
-        s3, s4 = st.columns(2)
+        s3, s4, s5 = st.columns(3)
         sq["phone"] = s3.text_input("Client Phone / WhatsApp", value=sq.get("phone", ""), placeholder="98XXXXXXXX")
         sq["venue"] = s4.text_input("Venue / City", value=sq.get("venue", ""), placeholder="e.g. Kathmandu")
-
-        s5, s6 = st.columns(2)
         sq["quoteNumber"] = s5.text_input("Quote Number", value=sq.get("quoteNumber", "SMH-2026-001"))
+
         try:
             init_valid = date.fromisoformat(str(sq.get("validUntil", "")))
         except Exception:
             init_valid = date.today() + timedelta(days=30)
-        sq["validUntil"] = str(s6.date_input("Valid Until", value=init_valid))
+        v_ad, v_bs = ad_bs_picker("Quote Valid Until", f"sq_valid_{sq['id']}", default_date=init_valid)
+        sq["validUntil"] = str(v_ad)
+        sq["validUntilBS"] = v_bs
 
     with sq_tab2:
         pc_top1, pc_top2 = st.columns([1.5, 1.5])
@@ -1512,7 +1563,7 @@ elif active_module == "studio_quote":
                 "deliverables": _default_deliv_dict(),
                 "extra_deliv_name": "",
                 "extra_deliv_qty": 1,
-                "days": [{"id": str(uuid.uuid4())[:6], "label": "Day 1", "bs_date": str(nepali_datetime.date.today()), "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq.get("coverageSide", "both"), "qty": 1, "rate": 0}]}]
+                "days": [{"id": str(uuid.uuid4())[:6], "label": "Day 1", "bs_date": str(nepali_datetime.date.today()), "ad_date": str(date.today()), "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq.get("coverageSide", "both"), "qty": 1, "rate": 0}]}]
             })
             st.rerun()
 
@@ -1601,13 +1652,15 @@ elif active_module == "studio_quote":
                 "id": str(uuid.uuid4())[:6],
                 "label": f"Day {next_d}",
                 "bs_date": str(nepali_datetime.date.today()),
+                "ad_date": str(date.today()),
                 "slots": [{"id": str(uuid.uuid4())[:6], "title": "", "description": "", "sideTag": sq["coverageSide"], "qty": 1, "rate": 0}]
             })
             st.rerun()
 
         for d_idx, day in enumerate(active_pkg["days"]):
             cur_bs_str = str(day.get("bs_date") or nepali_datetime.date.today())
-            with st.expander(f"{day.get('label', f'Day {d_idx+1}')} — {cur_bs_str} BS", expanded=True):
+            cur_ad_str = day.get("ad_date") or _bs_to_ad_str(cur_bs_str)
+            with st.expander(f"{day.get('label', f'Day {d_idx+1}')} — {cur_bs_str} BS ({cur_ad_str} AD)", expanded=True):
                 dh1, dh2 = st.columns([2, 1])
                 day["label"] = dh1.text_input("Day Label", value=day.get("label", f"Day {d_idx+1}"), key=f"sq_dl_{day['id']}")
                 if len(active_pkg["days"]) > 1:
@@ -1620,8 +1673,9 @@ elif active_module == "studio_quote":
                     init_ad_for_day = nepali_datetime.date(parts[0], parts[1], parts[2]).to_datetime_date()
                 except Exception:
                     init_ad_for_day = date.today()
-                _, picked_bs_str = ad_bs_picker(f"Select Date for {day['label']}", f"sq_day_{day['id']}", default_date=init_ad_for_day)
+                picked_ad, picked_bs_str = ad_bs_picker(f"Select Date for {day['label']}", f"sq_day_{day['id']}", default_date=init_ad_for_day)
                 day["bs_date"] = picked_bs_str
+                day["ad_date"] = str(picked_ad)
 
                 for s_idx, slot in enumerate(day["slots"]):
                     st.markdown(f"**Slot {s_idx+1}**")
@@ -1678,9 +1732,10 @@ elif active_module == "studio_quote":
         sym = "Rs. " if sq["currency"] == "NPR" else f"{sq['currency']} "
         cov_txt = "Bride Side Only" if sq["coverageSide"] == "bride" else ("Groom Side Only" if sq["coverageSide"] == "groom" else "Both Sides Coverage")
         c_title = sq.get("brideName") if sq["coverageSide"] == "bride" else (sq.get("groomName") if sq["coverageSide"] == "groom" else f"{sq.get('brideName') or ''} & {sq.get('groomName') or ''}".strip(" &"))
+        valid_bs_wa = sq.get("validUntilBS") or _ad_to_bs_str(sq.get("validUntil", ""))
         wa_lines = [
             f"*{company_cfg['CompanyName']} — WEDDING QUOTATION ({cov_txt})*",
-            f"Ref: {sq.get('quoteNumber')} | Valid Until: {sq.get('validUntil')}",
+            f"Ref: {sq.get('quoteNumber')} | Valid Until: {valid_bs_wa} BS ({sq.get('validUntil')} AD)",
             f"Client: {c_title or 'Valued Client'}",
         ]
         if sq.get("venue"):
@@ -1690,7 +1745,8 @@ elif active_module == "studio_quote":
             fin = sq_calc_package(p, sq["advancePercent"])
             wa_lines.append(f"*{i+1}. {p.get('name')}*{' (Recommended)' if p.get('recommended') else ''}")
             for d in p.get("days", []):
-                d_str = f"{d.get('label')} ({d.get('bs_date')} BS)" if d.get("bs_date") else d.get("label")
+                d_ad_wa = d.get("ad_date") or _bs_to_ad_str(d.get("bs_date", ""))
+                d_str = f"{d.get('label')} ({d.get('bs_date')} BS / {d_ad_wa} AD)" if d.get("bs_date") else d.get("label")
                 for s in d.get("slots", []):
                     if s.get("title"):
                         wa_lines.append(f"• {d_str}: {s.get('title')} x{s.get('qty', 1)}")
@@ -2084,12 +2140,12 @@ elif active_module == "clients":
                     c_events['Parsed'] = pd.to_datetime(c_events['AD Date'], errors='coerce')
                     c_events = c_events.sort_values(['Parsed', 'Event Order'])
                     st.dataframe(
-                        c_events[['Event Name', 'Side', 'Venue', 'Report Time', 'BS Date', 'AD Date', 'Event Status']],
+                        c_events[['BS Date', 'AD Date', 'Event Name', 'Side', 'Venue', 'Report Time', 'Event Status']],
                         hide_index=True,
                         use_container_width=True
                     )
 
-                    with st.expander("Edit or Delete an Event (Name, Date, Venue, Time, Status)", icon=":material/edit_calendar:"):
+                    with st.expander("Edit or Delete an Event (Name, BS/AD Date, Venue, Time, Status)", icon=":material/edit_calendar:"):
                         edit_ev_options = [
                             f"{r['Event Name']} — {r['BS Date']} BS (ID: {r['Event ID']})"
                             for _, r in c_events.iterrows()
@@ -2104,7 +2160,7 @@ elif active_module == "clients":
                             init_ev_ad = date.today()
 
                         upd_ev_ad, upd_ev_bs = ad_bs_picker(
-                            "Event Date (AD / BS)",
+                            "Event Date",
                             f"hub_edit_ev_{ev_id_target}",
                             default_date=init_ev_ad
                         )
@@ -2270,14 +2326,14 @@ Notes: {note_block}"""
                 st.markdown("#### Freelance Crew Assigned to This Client")
                 if not c_crew.empty:
                     st.dataframe(
-                        c_crew[['Event Date AD', 'Event / Side', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']],
+                        c_crew[['Event Date BS', 'Event Date AD', 'Event / Side', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']],
                         hide_index=True,
                         use_container_width=True
                     )
 
                     with st.expander("Edit or Delete Assigned Crew (Fix Name, Role, Event / Side, Fee, Payout)", icon=":material/edit:"):
                         edit_cr_options = [
-                            f"{r['Member Name']} ({r['Role']}) — {r.get('Event / Side', 'All / General')} | {r['Event Date AD']} [ID: {r['Assignment ID']}]"
+                            f"{r['Member Name']} ({r['Role']}) — {r.get('Event / Side', 'All / General')} | {r.get('Event Date BS', '')} BS [ID: {r['Assignment ID']}]"
                             for _, r in c_crew.iterrows()
                         ]
                         sel_edit_cr_lbl = st.selectbox("Select Assignment to Edit", edit_cr_options, key=f"edit_cr_sel_{b_id}")
@@ -2316,7 +2372,12 @@ Notes: {note_block}"""
                             ec1, ec2, ec3 = st.columns(3)
                             upd_cr_name = ec1.text_input("Freelancer Name *", value=str(sel_edit_cr_row.get('Member Name', '')))
                             upd_cr_role = ec2.selectbox("Role", role_opts, index=role_idx)
-                            upd_cr_date = ec3.selectbox("Shoot Date (AD)", ev_dates_avail, index=date_idx)
+                            upd_cr_date = ec3.selectbox(
+                                "Shoot Date (BS / AD)",
+                                ev_dates_avail,
+                                index=date_idx,
+                                format_func=lambda d: f"{_ad_to_bs_str(d)} BS ({d} AD)"
+                            )
 
                             upd_cr_es = st.selectbox("Event / Side", edit_side_opts, index=es_idx)
 
@@ -2362,7 +2423,11 @@ Notes: {note_block}"""
                     cr_name = ac1.text_input("Freelancer Name *")
                     cr_role = ac2.selectbox("Role", ["Lead Photographer", "Candid Photographer", "Cinematographer", "Drone Pilot", "Video Editor", "Photo Editor", "Assistant"])
                     ev_dates_avail = c_events['AD Date'].tolist() if not c_events.empty else [str(client_row['Primary AD Date'])]
-                    cr_date = ac3.selectbox("Shoot Date (AD)", ev_dates_avail)
+                    cr_date = ac3.selectbox(
+                        "Shoot Date (BS / AD)",
+                        ev_dates_avail,
+                        format_func=lambda d: f"{_ad_to_bs_str(d)} BS ({d} AD)"
+                    )
 
                     assign_side_opts = []
                     if not c_events.empty:
@@ -2412,7 +2477,7 @@ Notes: {note_block}"""
                     st.rerun()
 
             with ctab5:
-                ev_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]) if not c_events.empty else client_row['Primary BS Date']
+                ev_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS / {r['AD Date']} AD)" for _, r in c_events.iterrows()]) if not c_events.empty else client_row['Primary BS Date']
                 pkg_notes_str = str(client_row.get('Notes', '') or '').strip()
                 notes_line = f"\nDeliverables: {pkg_notes_str}" if pkg_notes_str and pkg_notes_str.lower() != 'nan' else ""
                 quick_bill = f"""=================================
@@ -2515,7 +2580,7 @@ elif active_module == "new_booking":
                 combined_notes_parts.append(extra_notes.strip())
             new_booking = pd.DataFrame([{
                 'Booking ID': b_id, 'Client': client_name.strip(), 'Phone': client_phone.strip(),
-                'Lead Source': lead_src, 'Category': category, 'Primary AD Date': str(first_ad), 'Primary BS Date': first_bs,
+                'Lead Source': lead_src, 'Category': category, 'Primary BS Date': first_bs, 'Primary AD Date': str(first_ad),
                 'Total': total_amt, 'Advance': adv_amt, 'Adv Method': adv_wallet, 'Mid Payment': 0, 'Mid Method': adv_wallet,
                 'Final Payment': 0, 'Final Method': adv_wallet, 'Status': 'Booked', **deliv_flags, 'Notes': " | ".join(combined_notes_parts)
             }])
@@ -2600,7 +2665,7 @@ elif active_module == "expenses":
             inc_wallet = c4.selectbox("Received In Wallet", ["Cash", "Bank", "eSewa"])
             if st.form_submit_button("Save Income", icon=":material/add_card:", type="primary", use_container_width=True):
                 if inc_title.strip():
-                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': '', 'Date': str(tx_ad), 'BS Date': tx_bs, 'Type': 'Income', 'Title': inc_title.strip(), 'Category': inc_cat, 'Amount': inc_amt, 'Wallet': inc_wallet, 'To Wallet': '', 'Status': 'Completed'}])
+                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': '', 'BS Date': tx_bs, 'Date': str(tx_ad), 'Type': 'Income', 'Title': inc_title.strip(), 'Category': inc_cat, 'Amount': inc_amt, 'Wallet': inc_wallet, 'To Wallet': '', 'Status': 'Completed'}])
                     clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
                     conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
                     st.cache_data.clear()
@@ -2620,7 +2685,7 @@ elif active_module == "expenses":
             if st.form_submit_button("Save Expense", icon=":material/save:", type="primary", use_container_width=True):
                 if ex_title.strip():
                     linked_id = str(bookings_df[bookings_df['Client'] == linked_client].iloc[0]['Booking ID']).strip() if linked_client != "General Studio" and not bookings_df.empty else ""
-                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': linked_id, 'Date': str(tx_ad), 'BS Date': tx_bs, 'Type': 'Expense', 'Title': ex_title.strip(), 'Category': ex_cat, 'Amount': ex_amt, 'Wallet': ex_wallet, 'To Wallet': '', 'Status': 'Completed'}])
+                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': linked_id, 'BS Date': tx_bs, 'Date': str(tx_ad), 'Type': 'Expense', 'Title': ex_title.strip(), 'Category': ex_cat, 'Amount': ex_amt, 'Wallet': ex_wallet, 'To Wallet': '', 'Status': 'Completed'}])
                     clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
                     conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
                     st.cache_data.clear()
@@ -2637,7 +2702,7 @@ elif active_module == "expenses":
                 if tr_from == tr_to:
                     st.error("Source and destination wallets must be different.", icon=":material/error:")
                 else:
-                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': '', 'Date': str(tx_ad), 'BS Date': tx_bs, 'Type': 'Transfer', 'Title': f"{tr_from} → {tr_to}", 'Category': 'Transfer', 'Amount': tr_amt, 'Wallet': tr_from, 'To Wallet': tr_to, 'Status': 'Completed'}])
+                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': '', 'BS Date': tx_bs, 'Date': str(tx_ad), 'Type': 'Transfer', 'Title': f"{tr_from} → {tr_to}", 'Category': 'Transfer', 'Amount': tr_amt, 'Wallet': tr_from, 'To Wallet': tr_to, 'Status': 'Completed'}])
                     clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
                     conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
                     st.cache_data.clear()
@@ -2655,7 +2720,7 @@ elif active_module == "expenses":
             if st.form_submit_button("Save Loan Record", icon=":material/save:", type="primary", use_container_width=True):
                 if ln_person.strip():
                     l_type = "Lend" if "Lend" in ln_dir else "Borrow"
-                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': '', 'Date': str(tx_ad), 'BS Date': tx_bs, 'Type': l_type, 'Title': ln_person.strip(), 'Category': 'Loan', 'Amount': ln_amt, 'Wallet': ln_wallet, 'To Wallet': ln_wallet, 'Status': 'Pending'}])
+                    new_tx = pd.DataFrame([{'Tx ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': '', 'BS Date': tx_bs, 'Date': str(tx_ad), 'Type': l_type, 'Title': ln_person.strip(), 'Category': 'Loan', 'Amount': ln_amt, 'Wallet': ln_wallet, 'To Wallet': ln_wallet, 'Status': 'Pending'}])
                     clean_t = tx_df[TX_COLS] if not tx_df.empty else pd.DataFrame(columns=TX_COLS)
                     conn.update(worksheet="Transactions", data=pd.concat([clean_t, new_tx], ignore_index=True))
                     st.cache_data.clear()
@@ -2677,7 +2742,7 @@ elif active_module == "billing":
             paid = int(row['Paid'])
             due = base_total - paid
             b_events = events_df[events_df['Booking ID'].astype(str).str.strip() == str(row['Booking ID']).strip()] if not events_df.empty else pd.DataFrame()
-            ev_list_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in b_events.iterrows()]) if not b_events.empty else row['Primary BS Date']
+            ev_list_str = ", ".join([f"{r['Event Name']} ({r['BS Date']} BS / {r['AD Date']} AD)" for _, r in b_events.iterrows()]) if not b_events.empty else row['Primary BS Date']
             pkg_notes_inv = str(row.get('Notes', '') or '').strip()
             deliv_wa_line = f"\nItems:     {pkg_notes_inv}" if pkg_notes_inv and pkg_notes_inv.lower() != 'nan' else ""
             wa_bill = f"""=================================
