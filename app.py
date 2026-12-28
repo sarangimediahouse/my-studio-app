@@ -2269,9 +2269,93 @@ Notes: {note_block}"""
             with ctab3:
                 st.markdown("#### Freelance Crew Assigned to This Client")
                 if not c_crew.empty:
-                    st.dataframe(c_crew[['Event Date AD', 'Event / Side', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']], hide_index=True, use_container_width=True)
+                    st.dataframe(
+                        c_crew[['Event Date AD', 'Event / Side', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']],
+                        hide_index=True,
+                        use_container_width=True
+                    )
+
+                    with st.expander("Edit or Delete Assigned Crew (Fix Name, Role, Event / Side, Fee, Payout)", icon=":material/edit:"):
+                        edit_cr_options = [
+                            f"{r['Member Name']} ({r['Role']}) — {r.get('Event / Side', 'All / General')} | {r['Event Date AD']} [ID: {r['Assignment ID']}]"
+                            for _, r in c_crew.iterrows()
+                        ]
+                        sel_edit_cr_lbl = st.selectbox("Select Assignment to Edit", edit_cr_options, key=f"edit_cr_sel_{b_id}")
+                        sel_edit_cr_row = c_crew.iloc[edit_cr_options.index(sel_edit_cr_lbl)]
+                        cr_id_target = str(sel_edit_cr_row['Assignment ID']).strip()
+
+                        role_opts = ["Lead Photographer", "Candid Photographer", "Cinematographer", "Drone Pilot", "Video Editor", "Photo Editor", "Assistant"]
+                        cur_role = str(sel_edit_cr_row.get('Role', 'Lead Photographer'))
+                        role_idx = role_opts.index(cur_role) if cur_role in role_opts else 0
+
+                        ev_dates_avail = c_events['AD Date'].tolist() if not c_events.empty else [str(client_row['Primary AD Date'])]
+                        cur_date = str(sel_edit_cr_row.get('Event Date AD', '')).strip()
+                        if cur_date and cur_date not in ev_dates_avail:
+                            ev_dates_avail.append(cur_date)
+                        date_idx = ev_dates_avail.index(cur_date) if cur_date in ev_dates_avail else 0
+
+                        edit_side_opts = []
+                        if not c_events.empty:
+                            for _, er in c_events.iterrows():
+                                edit_side_opts.append(f"{er['Event Name']} — {er['Side']} ({er['BS Date']} BS)")
+                        edit_side_opts.extend(["Bride Side Only", "Groom Side Only", "All / Both Sides", "All / General"])
+                        cur_es = str(sel_edit_cr_row.get('Event / Side', 'All / General')).strip()
+                        if cur_es and cur_es not in edit_side_opts:
+                            edit_side_opts.append(cur_es)
+                        es_idx = edit_side_opts.index(cur_es) if cur_es in edit_side_opts else 0
+
+                        wallet_opts = ["Cash", "Bank", "eSewa"]
+                        cur_wal = str(sel_edit_cr_row.get('Wallet', 'Cash')).strip()
+                        wal_idx = wallet_opts.index(cur_wal) if cur_wal in wallet_opts else 0
+
+                        pstat_opts = ["Unpaid", "Partial", "Paid"]
+                        cur_ps = str(sel_edit_cr_row.get('Payment Status', 'Unpaid')).strip()
+                        ps_idx = pstat_opts.index(cur_ps) if cur_ps in pstat_opts else 0
+
+                        with st.form(f"edit_cr_form_{cr_id_target}"):
+                            ec1, ec2, ec3 = st.columns(3)
+                            upd_cr_name = ec1.text_input("Freelancer Name *", value=str(sel_edit_cr_row.get('Member Name', '')))
+                            upd_cr_role = ec2.selectbox("Role", role_opts, index=role_idx)
+                            upd_cr_date = ec3.selectbox("Shoot Date (AD)", ev_dates_avail, index=date_idx)
+
+                            upd_cr_es = st.selectbox("Event / Side", edit_side_opts, index=es_idx)
+
+                            ec4, ec5, ec6, ec7 = st.columns(4)
+                            upd_cr_fee = ec4.number_input("Agreed Fee (NPR)", min_value=0, value=int(sel_edit_cr_row.get('Fee', 0)), step=500)
+                            upd_cr_paid = ec5.number_input("Paid Amount (NPR)", min_value=0, value=int(sel_edit_cr_row.get('Paid Amount', 0)), step=500)
+                            upd_cr_wal = ec6.selectbox("Wallet", wallet_opts, index=wal_idx)
+                            upd_cr_stat = ec7.selectbox("Payment Status", pstat_opts, index=ps_idx)
+
+                            btn_c1, btn_c2 = st.columns([2, 1])
+                            save_cr_clicked = btn_c1.form_submit_button("Save Crew Changes", icon=":material/save:", type="primary", use_container_width=True)
+                            del_cr_clicked = btn_c2.form_submit_button("Delete Assignment", icon=":material/delete:", use_container_width=True)
+
+                            if save_cr_clicked and upd_cr_name.strip():
+                                upd_c_df = crew_df[CREW_COLS].copy()
+                                c_mask = upd_c_df['Assignment ID'].astype(str).str.strip() == cr_id_target
+                                upd_c_df.loc[c_mask, 'Member Name'] = upd_cr_name.strip()
+                                upd_c_df.loc[c_mask, 'Role'] = upd_cr_role
+                                upd_c_df.loc[c_mask, 'Event Date AD'] = str(upd_cr_date)
+                                upd_c_df.loc[c_mask, 'Event / Side'] = upd_cr_es
+                                upd_c_df.loc[c_mask, 'Fee'] = upd_cr_fee
+                                upd_c_df.loc[c_mask, 'Paid Amount'] = upd_cr_paid
+                                upd_c_df.loc[c_mask, 'Wallet'] = upd_cr_wal
+                                upd_c_df.loc[c_mask, 'Payment Status'] = upd_cr_stat
+                                conn.update(worksheet="Crew", data=upd_c_df)
+                                st.cache_data.clear()
+                                st.success(f"Updated **{upd_cr_name.strip()}** ({upd_cr_role} — {upd_cr_es})!", icon=":material/check_circle:")
+                                st.rerun()
+
+                            if del_cr_clicked:
+                                upd_c_df = crew_df[CREW_COLS].copy()
+                                upd_c_df = upd_c_df[upd_c_df['Assignment ID'].astype(str).str.strip() != cr_id_target]
+                                conn.update(worksheet="Crew", data=upd_c_df)
+                                st.cache_data.clear()
+                                st.success("Crew assignment deleted.", icon=":material/check_circle:")
+                                st.rerun()
                 else:
                     st.info("No crew assigned to this client yet.", icon=":material/group_add:")
+
                 with st.form("hub_assign_crew", clear_on_submit=True):
                     st.markdown("**Assign Freelancer**")
                     ac1, ac2, ac3 = st.columns(3)
