@@ -425,7 +425,7 @@ TX_COLS = [
 
 CREW_COLS = [
     'Assignment ID', 'Booking ID', 'Client', 'Event Date AD',
-    'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status'
+    'Event / Side', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status'
 ]
 
 SETTINGS_COLS = ['Key', 'Value']
@@ -959,6 +959,7 @@ if not tx_df.empty:
 if not crew_df.empty:
     crew_df['Fee'] = pd.to_numeric(crew_df['Fee'], errors='coerce').fillna(0)
     crew_df['Paid Amount'] = pd.to_numeric(crew_df['Paid Amount'], errors='coerce').fillna(0)
+    crew_df['Event / Side'] = crew_df['Event / Side'].fillna("All / General").astype(str)
 
 # ==========================================
 # 4. SYNCHRONIZED AD / BS DATE PICKER
@@ -2152,12 +2153,50 @@ elif active_module == "clients":
                                 st.success("Event deleted.", icon=":material/check_circle:")
                                 st.rerun()
 
-                    st.markdown("#### WhatsApp Crew Call Sheet")
-                    ev_options = [f"{r['Event Name']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]
-                    sel_ev_label = st.selectbox("Choose Event for Call Sheet", ev_options, key="cs_ev_sel")
+                    st.markdown("#### WhatsApp Crew Call Sheet (Custom by Event / Side)")
+                    cs_c1, cs_c2 = st.columns([1.4, 1.2])
+                    ev_options = [f"{r['Event Name']} — {r['Side']} ({r['BS Date']} BS)" for _, r in c_events.iterrows()]
+                    sel_ev_label = cs_c1.selectbox("Choose Event for Call Sheet", ev_options, key=f"cs_ev_sel_{b_id}")
                     ev_row = c_events.iloc[ev_options.index(sel_ev_label)]
-                    assigned_lines = [f"• {cr['Role']}: {cr['Member Name']}" for _, cr in c_crew.iterrows()] if not c_crew.empty else []
-                    crew_block = "\n".join(assigned_lines) if assigned_lines else "• Crew TBD"
+
+                    crew_filter_mode = cs_c2.selectbox(
+                        "Filter Crew List",
+                        ["Selected Event Only", "Bride Side Only", "Groom Side Only", "All Client Crew"],
+                        key=f"cs_crew_filter_{b_id}"
+                    )
+
+                    custom_note = st.text_input(
+                        "Custom Timing / Freelancer Note (Optional)",
+                        placeholder="e.g. Reach venue 30 mins early for lighting setup / Drone only during baraat",
+                        key=f"cs_custom_note_{b_id}"
+                    )
+
+                    filtered_cs_crew = c_crew.copy()
+                    if not filtered_cs_crew.empty:
+                        es_series = filtered_cs_crew['Event / Side'].fillna("All / General").astype(str)
+                        if crew_filter_mode == "Selected Event Only":
+                            target_ev_name = str(ev_row['Event Name']).strip().lower()
+                            target_ev_side = str(ev_row['Side']).strip().lower()
+                            mask_match = (
+                                es_series.str.lower().str.contains(re.escape(target_ev_name), na=False) |
+                                ((target_ev_side in ["bride side", "groom side"]) & es_series.str.lower().str.contains(target_ev_side, na=False)) |
+                                es_series.str.lower().isin(["all / general", "all / both sides", "both sides", ""])
+                            )
+                            filtered_cs_crew = filtered_cs_crew[mask_match]
+                        elif crew_filter_mode == "Bride Side Only":
+                            filtered_cs_crew = filtered_cs_crew[es_series.str.lower().str.contains("bride", na=False) | es_series.str.lower().isin(["all / general", "all / both sides"])]
+                        elif crew_filter_mode == "Groom Side Only":
+                            filtered_cs_crew = filtered_cs_crew[es_series.str.lower().str.contains("groom", na=False) | es_series.str.lower().isin(["all / general", "all / both sides"])]
+
+                    assigned_lines = []
+                    if not filtered_cs_crew.empty:
+                        for _, cr in filtered_cs_crew.iterrows():
+                            tag_str = str(cr.get('Event / Side', '')).strip()
+                            suffix = f"  [{tag_str}]" if tag_str and tag_str != "All / General" else ""
+                            assigned_lines.append(f"• {cr['Role']}: {cr['Member Name']}{suffix}")
+                    crew_block = "\n".join(assigned_lines) if assigned_lines else "• Crew TBD for this event/side"
+                    note_block = custom_note.strip() if custom_note.strip() else (client_row.get('Notes') or 'Carry dual formatted cards & charged batteries.')
+
                     call_sheet = f"""CREW CALL SHEET — {company_cfg['CompanyName']}
 ---------------------------------
 Client: {c_name} ({c_phone or 'N/A'})
@@ -2166,11 +2205,11 @@ Date: {ev_row['BS Date']} BS / {ev_row['AD Date']} AD
 Reporting Time: {ev_row.get('Report Time') or 'As scheduled'}
 Venue: {ev_row.get('Venue') or 'Confirm with Lead'}
 ---------------------------------
-ASSIGNED TEAM:
+ASSIGNED TEAM ({crew_filter_mode}):
 {crew_block}
 ---------------------------------
-Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteries.'}"""
-                    st.text_area("Copy & Forward to Crew WhatsApp Group", value=call_sheet, height=250)
+Notes: {note_block}"""
+                    st.text_area("Copy & Forward to Crew / Freelancer WhatsApp", value=call_sheet, height=260)
                 else:
                     st.info("No sub-events logged for this client yet.", icon=":material/event_note:")
 
@@ -2230,7 +2269,7 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
             with ctab3:
                 st.markdown("#### Freelance Crew Assigned to This Client")
                 if not c_crew.empty:
-                    st.dataframe(c_crew[['Event Date AD', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']], hide_index=True, use_container_width=True)
+                    st.dataframe(c_crew[['Event Date AD', 'Event / Side', 'Member Name', 'Role', 'Fee', 'Paid Amount', 'Wallet', 'Payment Status']], hide_index=True, use_container_width=True)
                 else:
                     st.info("No crew assigned to this client yet.", icon=":material/group_add:")
                 with st.form("hub_assign_crew", clear_on_submit=True):
@@ -2240,6 +2279,14 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                     cr_role = ac2.selectbox("Role", ["Lead Photographer", "Candid Photographer", "Cinematographer", "Drone Pilot", "Video Editor", "Photo Editor", "Assistant"])
                     ev_dates_avail = c_events['AD Date'].tolist() if not c_events.empty else [str(client_row['Primary AD Date'])]
                     cr_date = ac3.selectbox("Shoot Date (AD)", ev_dates_avail)
+
+                    assign_side_opts = []
+                    if not c_events.empty:
+                        for _, er in c_events.iterrows():
+                            assign_side_opts.append(f"{er['Event Name']} — {er['Side']} ({er['BS Date']} BS)")
+                    assign_side_opts.extend(["Bride Side Only", "Groom Side Only", "All / Both Sides"])
+                    cr_event_side = st.selectbox("Assign to Event / Side", assign_side_opts)
+
                     ac4, ac5, ac6 = st.columns(3)
                     cr_fee = ac4.number_input("Agreed Fee (NPR)", min_value=0, step=500)
                     cr_paid = ac5.number_input("Paid Now (NPR)", min_value=0, step=500)
@@ -2249,13 +2296,13 @@ Notes: {client_row.get('Notes') or 'Carry dual formatted cards & charged batteri
                             p_stat = "Paid" if cr_paid >= cr_fee and cr_fee > 0 else ("Partial" if cr_paid > 0 else "Unpaid")
                             new_cr = pd.DataFrame([{
                                 'Assignment ID': str(uuid.uuid4())[:8].upper(), 'Booking ID': b_id, 'Client': c_name,
-                                'Event Date AD': str(cr_date), 'Member Name': cr_name.strip(), 'Role': cr_role,
-                                'Fee': cr_fee, 'Paid Amount': cr_paid, 'Wallet': cr_wallet, 'Payment Status': p_stat
+                                'Event Date AD': str(cr_date), 'Event / Side': cr_event_side, 'Member Name': cr_name.strip(),
+                                'Role': cr_role, 'Fee': cr_fee, 'Paid Amount': cr_paid, 'Wallet': cr_wallet, 'Payment Status': p_stat
                             }])
                             clean_c = crew_df[CREW_COLS] if not crew_df.empty else pd.DataFrame(columns=CREW_COLS)
                             conn.update(worksheet="Crew", data=pd.concat([clean_c, new_cr], ignore_index=True))
                             st.cache_data.clear()
-                            st.success(f"Assigned {cr_name.strip()}!", icon=":material/check_circle:")
+                            st.success(f"Assigned {cr_name.strip()} to **{cr_event_side}**!", icon=":material/check_circle:")
                             st.rerun()
 
             with ctab4:
